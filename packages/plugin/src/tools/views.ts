@@ -1,21 +1,9 @@
 /** 渲染 / 视角工具 —— 让模型真的"看"到自己的工作 */
-import { silhouetteBounds, silhouetteFromRgba, type ViewPreset } from "@bbmcp/shared";
+import { DEFAULTS, silhouetteBounds, silhouetteFromRgba } from "@bbmcp/shared";
 import { CommandError } from "../errors.js";
 import { requireProject } from "../bb.js";
-import { captureView } from "../host.js";
+import { captureView, framing } from "../host.js";
 import type { ToolHandler } from "../dispatch.js";
-
-const DEFAULT_VIEWS: ViewPreset[] = ["iso", "north", "east", "south"];
-
-const VIEW_LABELS: Record<string, string> = {
-  north: "front — the model's FACE (front views are mirrored: its right hand is on the left of the image)",
-  south: "back — the model's other side",
-  east: "the model's own RIGHT side (+X)",
-  west: "the model's own LEFT side (-X)",
-  up: "top-down",
-  down: "bottom-up",
-  iso: "isometric (three-quarter) view",
-};
 
 async function loadImage(dataUrl: string): Promise<Image> {
   return new Promise((resolve, reject) => {
@@ -54,117 +42,133 @@ export async function silhouetteOf(
   return { ...silhouette, dataUrl };
 }
 
+// Switching into display mode causes Blockbench to clear the selection.
+// Only an explicit slot request can do this. Capture and restore in the same
+// JavaScript turn so a delayed image decode cannot override later user input.
+function displaySlot(slot: string, max: number) {
+  const bb = globalThis as any;
+  const display = bb.DisplayMode;
+  const modes = bb.Modes;
+  if (!Format.display_mode || !display?.load || !modes?.options?.display?.select)
+    throw new CommandError("E_UNSUPPORTED_FORMAT", "Display settings are unavailable in this format.");
+  const previous = modes.selected;
+  const oldSlot = display.display_slot;
+  const tab = Project as any;
+  const active = Boolean(modes.display);
+  if (active && slot === oldSlot) return captureView("display", max);
+  if (!active && !modes.edit)
+    throw new CommandError("E_INVALID_PARAM", "Temporary display previews require Edit or Display mode.");
+  if (bb.Preview.split_screen?.enabled || bb.Undo.current_save)
+    throw new CommandError(
+      "E_INVALID_PARAM",
+      "Finish the current edit and use a single viewport for a temporary display preview.",
+    );
+  const before = bb.Preview.selected;
+  const camera = before.camera.position.clone(),
+    target = before.controls.target.clone(),
+    zoom = before.camera.zoom;
+  const selected = [...(bb.Outliner.selected ?? [])],
+    groups = [...(bb.Group.multi_selected ?? [])];
+  const existing = new Set(Object.keys(tab.display_settings));
+  const oldTool = bb.Toolbox?.selected;
+  try {
+    if (!active) modes.options.display.select();
+    display.load(slot);
+    return captureView("display", max);
+  } finally {
+    if (active) display.load(oldSlot);
+    else {
+      previous.select();
+      display.display_slot = oldSlot;
+      if (oldTool && oldTool !== bb.Toolbox?.selected) oldTool.select();
+      for (const e of selected) e.markAsSelected?.();
+      for (const g of groups) g.multiSelect?.();
+      bb.updateSelection?.();
+    }
+    before.camera.position.copy(camera);
+    before.controls.target.copy(target);
+    before.camera.zoom = zoom;
+    before.camera.updateProjectionMatrix();
+    before.controls.update();
+    for (const key of [slot, oldSlot]) if (!existing.has(key)) delete tab.display_settings[key];
+  }
+}
+
 export const viewTools: Record<string, ToolHandler> = {
-  capture_views: async (args: { views?: ViewPreset[]; max_edge?: number; format?: "png" | "jpeg"; quality?: number }) => {
+  capture_views: async (args) => {
     requireProject();
-    const views = args?.views?.length ? args.views : DEFAULT_VIEWS;
-    const maxEdge = Math.min(args?.max_edge ?? 256, 1024);
-    const format = args?.format ?? "jpeg";
-    const quality = (args?.quality ?? 70) / 100;
-    const out: Array<Record<string, unknown>> = [];
+    const tab = Project;
+    const mode = args.mode ?? (args.slot ? "display" : args.views ? "orthographic" : "viewport");
+    if (args.slot && mode !== "display")
+      throw new CommandError("E_INVALID_PARAM", "slot requires display mode.");
+    if (["viewport", "display"].includes(mode) && args.views)
+      throw new CommandError(
+        "E_INVALID_PARAM",
+        "Named views use a framed camera. Omit views for the current viewport.",
+      );
+    const views: string[] =
+      args.views ??
+      (mode === "orthographic"
+        ? ["iso", "north", "east", "south"]
+        : [mode === "display" ? "display" : "viewport"]);
+    const max = args.max_edge ?? DEFAULTS.screenshotMaxEdge,
+      out = [];
     for (const view of views) {
-      const raw = await captureView(view, maxEdge);
-      const compressed = await compressImage(raw, format, quality, maxEdge);
+      if (Project !== tab) throw new CommandError("E_INVALID_PARAM", "Project changed during capture.");
+      const raw = await (args.slot ? displaySlot(args.slot, max) : captureView(view, max, mode));
+      const shot = await compressImage(
+        raw,
+        args.format ?? DEFAULTS.screenshotFormat,
+        (args.quality ?? DEFAULTS.screenshotQuality) / 100,
+        max,
+      );
+      let silhouette;
+      if (args.silhouette) {
+        const data = await silhouetteOf(raw.dataUrl);
+        const pixels = data.mask.reduce((sum, v) => sum + v, 0);
+        silhouette = {
+          bounds: silhouetteBounds(data),
+          foreground_pixels: pixels,
+          source_width: data.width,
+          source_height: data.height,
+          coverage: pixels / (data.width * data.height),
+        };
+      }
       out.push({
         view,
-        caption: VIEW_LABELS[view] ?? view,
-        visible_face: view === "iso" ? null : view,
-        width: compressed.width,
-        height: compressed.height,
-        bytes: Math.floor((compressed.dataUrl.split(",")[1]?.length ?? 0) * 0.75),
-        mime: compressed.dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png",
-        data_url: compressed.dataUrl,
+        width: shot.width,
+        height: shot.height,
+        mime: shot.dataUrl.split(";")[0].slice(5),
+        data_url: shot.dataUrl,
+        silhouette,
       });
     }
-    return {
-      views: out,
-      note:
-        "Views are named from the MODEL's point of view. A front (north) view is mirrored, exactly like facing a person. Capture does not move the model or the user's camera.",
-    };
+    return { project_id: tab.uuid, mode, slot: args.slot, views: out };
   },
-
-  analyze_view_silhouette: async (args: {
-    views?: ViewPreset[];
-    max_edge?: number;
-    alpha_threshold?: number;
-    luminance_threshold?: number;
-  }) => {
+  set_camera_angle: (args) => {
     requireProject();
-    const views = args?.views?.length ? args.views : DEFAULT_VIEWS;
-    const maxEdge = Math.min(args?.max_edge ?? 256, 1024);
-    const rows: Array<Record<string, unknown>> = [];
-    for (const view of views) {
-      const raw = await captureView(view, maxEdge);
-      const silhouette = await silhouetteOf(
-        raw.dataUrl,
-        args?.alpha_threshold,
-        args?.luminance_threshold,
-      );
-      const bounds = silhouetteBounds(silhouette);
-      const foreground = silhouette.mask.reduce((sum, v) => sum + v, 0);
-      rows.push({
-        view,
-        width: silhouette.width,
-        height: silhouette.height,
-        bounds,
-        silhouette_size: [bounds[2] - bounds[0], bounds[3] - bounds[1]],
-        foreground_pixels: foreground,
-        coverage: Number((foreground / Math.max(1, silhouette.width * silhouette.height)).toFixed(4)),
-        data_url: raw.dataUrl,
-      });
+    const preview: any = Preview.selected;
+    if (!preview) throw new CommandError("E_NOT_FOUND", "No selected preview.");
+    if (args.preset) {
+      if (args.position || args.target)
+        throw new CommandError("E_INVALID_PARAM", "Choose a preset or explicit coordinates.");
+      const frame = framing(args.preset);
+      preview.loadAnglePreset(frame.preset);
+      const cam = preview.camOrtho;
+      cam.zoom = Math.min(cam.right - cam.left, cam.top - cam.bottom) / frame.span;
+      cam.updateProjectionMatrix();
+    } else {
+      if (!args.position) throw new CommandError("E_INVALID_PARAM", "Missing camera position.");
+      preview.camera.position.fromArray(args.position);
+      preview.controls.target.fromArray(args.target ?? [0, 0, 0]);
     }
-    const empty = rows.filter((row) => (row.foreground_pixels as number) === 0);
+    preview.controls.update();
+    preview.render();
     return {
-      views: rows,
-      summary: {
-        views: rows.length,
-        empty_views: empty.length,
-        note: empty.length
-          ? "Some views render nothing — the model may be off-camera, invisible, or inside another object."
-          : "Every view shows geometry.",
-      },
+      preview: preview.id,
+      position: preview.camera.position.toArray(),
+      target: preview.controls.target.toArray(),
     };
-  },
-
-  set_camera_angle: (args: { preset?: ViewPreset; position?: number[]; target?: number[] }) => {
-    requireProject();
-    const preset = args?.preset;
-    const presets: Record<string, unknown> = {
-      north: { position: [0, 0, -100], target: [0, 0, 0] },
-      south: { position: [0, 0, 100], target: [0, 0, 0] },
-      east: { position: [100, 0, 0], target: [0, 0, 0] },
-      west: { position: [-100, 0, 0], target: [0, 0, 0] },
-      up: { position: [0, 100, 1], target: [0, 0, 0] },
-      down: { position: [0, -100, 1], target: [0, 0, 0] },
-      iso: { position: [80, 60, 80], target: [0, 0, 0] },
-    };
-    const chosen = preset ? (presets[preset] as { position: number[]; target: number[] }) : undefined;
-    const position = (args?.position ?? chosen?.position) as number[] | undefined;
-    const target = (args?.target ?? chosen?.target) as number[] | undefined;
-    if (!position)
-      throw new CommandError("E_INVALID_PARAM", "Pass a preset, or an explicit position (+ target).");
-    try {
-      // 视口相机挂在 Preview 上(Canvas 没有 camera);对每个打开的 preview 设置
-      const previews = Preview.all;
-      if (!previews.length) throw new Error("no preview");
-      for (const preview of previews) {
-        const camera = preview.camera as unknown as {
-          position: { set(x: number, y: number, z: number): void };
-          lookAt(x: number, y: number, z: number): void;
-        };
-        camera.position.set(position[0], position[1], position[2]);
-        const lookAt = target ?? [0, 0, 0];
-        camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
-        preview.render();
-      }
-      Canvas.updateAll();
-    } catch {
-      throw new CommandError(
-        "E_BLOCKBENCH_ERROR",
-        "Could not set the viewport camera in this Blockbench build; capture_views uses its own offscreen camera and is unaffected.",
-      );
-    }
-    return { ok: true, position, target: target ?? null };
   },
 };
 
@@ -174,7 +178,12 @@ async function compressImage(
   quality: number,
   maxEdge: number,
 ): Promise<{ dataUrl: string; width: number; height: number }> {
-  if (format === "png" && source.dataUrl.startsWith("data:image/png")) return source;
+  if (
+    Math.max(source.width, source.height) <= maxEdge &&
+    format === "png" &&
+    source.dataUrl.startsWith("data:image/png")
+  )
+    return source;
   const image = await loadImage(source.dataUrl);
   const canvas = document.createElement("canvas");
   const width = image.naturalWidth || source.width;

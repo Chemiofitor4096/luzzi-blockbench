@@ -37,8 +37,20 @@ function parseColor(value) {
 
 export function makeCanvas(width = 1, height = 1) {
   const canvas = {
-    width,
-    height,
+    get width() {
+      return width;
+    },
+    set width(value) {
+      width = value;
+      this._data = new Uint8ClampedArray(width * height * 4);
+    },
+    get height() {
+      return height;
+    },
+    set height(value) {
+      height = value;
+      this._data = new Uint8ClampedArray(width * height * 4);
+    },
     _data: new Uint8ClampedArray(Math.max(1, width * height * 4)),
   };
   const ctx = {
@@ -157,7 +169,8 @@ export function makeCanvas(width = 1, height = 1) {
   };
 
   canvas.getContext = () => ctx;
-  canvas.toDataURL = () => `data:image/png;base64,${base64(Buffer.from(canvas._data.buffer, canvas._data.byteOffset, canvas._data.length))}`;
+  canvas.toDataURL = () =>
+    `data:image/png;base64,${base64(Buffer.from(canvas._data.buffer, canvas._data.byteOffset, canvas._data.length))}`;
   canvas.__ctx = ctx;
   return canvas;
 }
@@ -193,14 +206,16 @@ class MockGroup extends MockElement {
     this.children = [];
   }
   addTo(parent) {
+    if (this.parent?.children) this.parent.children = this.parent.children.filter((el) => el !== this);
     this.parent = parent ?? "root";
     if (parent && parent !== "root") parent.children.push(this);
     return this;
   }
   remove() {
-    MockGroup.all = MockGroup.all.filter((g) => g !== this);
-    MockCube.all = MockCube.all.filter((c) => !this.children.includes(c));
-    if (this.parent && this.parent !== "root") this.parent.children = this.parent.children.filter((c) => c !== this);
+    for (const child of [...this.children]) child.remove();
+    MockGroup.all.splice(MockGroup.all.indexOf(this), 1);
+    if (this.parent && this.parent !== "root")
+      this.parent.children = this.parent.children.filter((c) => c !== this);
   }
   select() {
     this.__selected = true;
@@ -217,6 +232,7 @@ class MockCube extends MockElement {
       this.faces[face] = { uv: [0, 0, 1, 1], rotation: 0, texture: null };
   }
   addTo(parent) {
+    if (this.parent?.children) this.parent.children = this.parent.children.filter((el) => el !== this);
     this.parent = parent ?? "root";
     if (parent && parent !== "root") parent.children.push(this);
     return this;
@@ -243,8 +259,9 @@ class MockCube extends MockElement {
     return this;
   }
   remove() {
-    MockCube.all = MockCube.all.filter((c) => c !== this);
-    if (this.parent && this.parent !== "root") this.parent.children = this.parent.children.filter((c) => c !== this);
+    MockCube.all.splice(MockCube.all.indexOf(this), 1);
+    if (this.parent && this.parent !== "root")
+      this.parent.children = this.parent.children.filter((c) => c !== this);
   }
   select() {
     return this;
@@ -407,7 +424,14 @@ export function installMockBlockbench() {
     removeItem: (key) => storage.delete(key),
   };
 
+  const events = new Map();
   globalThis.Blockbench = {
+    on: (name, fn) => {
+      if (!events.has(name)) events.set(name, new Set());
+      events.get(name).add(fn);
+    },
+    removeListener: (name, fn) => events.get(name)?.delete(fn),
+    dispatchEvent: (name, data) => events.get(name)?.forEach((fn) => fn(data)),
     version: "5.1.0",
     isApp: true,
     showQuickMessage: (message) => state.announcements.push(message),
@@ -496,16 +520,36 @@ export function installMockBlockbench() {
   globalThis.Formats = formats;
   globalThis.Format = formats.bedrock;
   globalThis.Project = null;
+  globalThis.ModelProject = { all: [] };
   globalThis.newProject = (format) => {
-    globalThis.Project = {
+    const tab = {
       uuid: nextUuid(),
       name: "project",
+      format,
       texture_width: 64,
       texture_height: 64,
-      box_uv: format?.box_uv ?? false,
+      box_uv: format.box_uv ?? false,
+      elements: [],
+      groups: [],
+      textures: [],
+      animations: [],
+      view_mode: "textured",
+      select() {
+        if (this.locked) return false;
+        globalThis.Project = this;
+        globalThis.Format = this.format;
+        MockCube.all = this.elements;
+        MockGroup.all = this.groups;
+        MockTexture.all = this.textures;
+        MockAnimation.all = this.animations;
+        return true;
+      },
+      close() {
+        ModelProject.all = ModelProject.all.filter((p) => p !== this);
+      },
     };
-    globalThis.Format = format;
-    return true;
+    ModelProject.all.push(tab);
+    return tab.select();
   };
 
   globalThis.Cube = MockCube;
@@ -587,7 +631,12 @@ export function installMockBlockbench() {
       name: "GLTF Model",
       extension: "gltf",
       compile: async (options) =>
-        JSON.stringify({ asset: { version: "2.0" }, options: options ?? {}, scenes: [{}], buffers: [{ byteLength: 1024 }] }),
+        JSON.stringify({
+          asset: { version: "2.0" },
+          options: options ?? {},
+          scenes: [{}],
+          buffers: [{ byteLength: 1024 }],
+        }),
     },
   };
   const settingObject = (id, value) => ({
@@ -598,14 +647,26 @@ export function installMockBlockbench() {
     },
   });
   globalThis.settings = {
-    bbmcp_allow_execute_script: settingObject("bbmcp_allow_execute_script", false),
     bbmcp_autostart: settingObject("bbmcp_autostart", true),
     bbmcp_port: settingObject("bbmcp_port", 39742),
     bbmcp_secret: settingObject("bbmcp_secret", ""),
   };
+  globalThis.Preview = { selected: { id: "selected" } };
+  globalThis.Canvas.updateViewMode = () => {};
+  globalThis.BarItems.view_mode = { value: "textured" };
+  globalThis.settings.shading = { value: true };
   globalThis.Screencam = {
     NoAAPreview: {
-      camOrtho: { left: -1, right: 1, top: 1, bottom: -1, zoom: 1, near: 1, far: 100, updateProjectionMatrix() {} },
+      camOrtho: {
+        left: -1,
+        right: 1,
+        top: 1,
+        bottom: -1,
+        zoom: 1,
+        near: 1,
+        far: 100,
+        updateProjectionMatrix() {},
+      },
       loadAnglePreset() {},
       resize() {},
       render() {},
@@ -631,6 +692,7 @@ export function installMockBlockbench() {
     MockTexture.all = [];
     MockAnimation.all = [];
     globalThis.Project = null;
+    ModelProject.all.length = 0;
     state.dialogs = [];
     state.lastDialog = null;
     state.autoAnswerDialogs = false;

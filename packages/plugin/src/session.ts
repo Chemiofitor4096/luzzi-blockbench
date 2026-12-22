@@ -1,29 +1,6 @@
-/** 会话状态:文件作用域、参考图、待回答的审查卡片、活动日志 */
+/** Session file grant, reference images and activity log. */
 import { CommandError } from "./errors.js";
 import { requireNodeModule } from "./host.js";
-
-export type PendingReview = {
-  id: string;
-  kind: "review" | "question";
-  title: string;
-  question: string;
-  options: string[];
-  createdAt: number;
-  expiresAt: number;
-  /** 已经回答时存在 */
-  answer?: { index: number; option: string; comment?: string; values?: Record<string, unknown>; at: number };
-  /** 用户直接关掉了对话框(不算回答) */
-  dismissed?: boolean;
-  /** 用户在卡片上当场选了参考图(文件名),已自动加载 */
-  loadedReference?: string;
-  resolve?: (answer: {
-    index: number;
-    option: string;
-    comment?: string;
-    values?: Record<string, unknown>;
-    at: number;
-  }) => void;
-};
 
 export type ReferenceImage = {
   id: string;
@@ -40,9 +17,7 @@ export type ActivityEntry = { at: number; tool: string; ok: boolean; ms: number;
 export const session = {
   scopedDirectory: null as string | null,
   references: [] as ReferenceImage[],
-  pending: new Map<string, PendingReview>(),
   activity: [] as ActivityEntry[],
-  reviewSeq: 0,
   referenceSeq: 0,
 };
 
@@ -54,6 +29,8 @@ export function logActivity(entry: ActivityEntry): void {
 /* ------------------------------------------------------------------ scoping */
 
 type FsApi = {
+  realpathSync: (path: string) => string;
+  statSync: (path: string) => { isDirectory(): boolean };
   existsSync: (p: string) => boolean;
   readFileSync: (p: string) => Uint8Array;
   writeFileSync: (p: string, data: string | Uint8Array) => void;
@@ -86,13 +63,9 @@ export function pathApi(): PathApi {
  */
 export function scopedPath(target: string): string {
   if (!session.scopedDirectory)
-    throw new CommandError(
-      "E_SCOPE_DENIED",
-      "Call propose_scoped_directory first and get the user's approval (the user must click Allow).",
-    );
+    throw new CommandError("E_SCOPE_DENIED", "Request access via project_scope action=request.");
   const paths = pathApi();
-  if (!paths.isAbsolute(target))
-    throw new CommandError("E_SCOPE_DENIED", "Destination path must be absolute.");
+  if (!paths.isAbsolute(target)) throw new CommandError("E_SCOPE_DENIED", "Destination path must be absolute.");
   const root = paths.resolve(session.scopedDirectory);
   const resolved = paths.resolve(target);
   const relative = paths.relative(root, resolved);
@@ -102,18 +75,19 @@ export function scopedPath(target: string): string {
     relative.startsWith("../") ||
     paths.isAbsolute(relative)
   )
-    throw new CommandError(
-      "E_SCOPE_DENIED",
-      `Path must stay inside the approved directory: ${root}`,
-    );
+    throw new CommandError("E_SCOPE_DENIED", `Path must stay inside the approved directory: ${root}`);
+  const fs = fsApi();
+  const canonical = fs.realpathSync(fs.existsSync(resolved) ? resolved : paths.dirname(resolved));
+  const physical = paths.relative(fs.realpathSync(root), canonical);
+  if (physical === ".." || /^\.\.[\\/]/.test(physical) || paths.isAbsolute(physical))
+    throw new CommandError("E_SCOPE_DENIED", "The resolved file is outside the approved folder.");
   return resolved;
 }
 
 export function readScopedFile(target: string): Uint8Array {
   const resolved = scopedPath(target);
   const fs = fsApi();
-  if (!fs.existsSync(resolved))
-    throw new CommandError("E_NOT_FOUND", `File not found: ${resolved}`);
+  if (!fs.existsSync(resolved)) throw new CommandError("E_NOT_FOUND", `File not found: ${resolved}`);
   return fs.readFileSync(resolved);
 }
 
@@ -129,113 +103,6 @@ export function writeScopedFile(
   fs.writeFileSync(resolved, data);
   return {
     path: resolved,
-    bytes:
-      typeof data === "string" ? new TextEncoder().encode(data).byteLength : data.byteLength,
+    bytes: typeof data === "string" ? new TextEncoder().encode(data).byteLength : data.byteLength,
   };
-}
-
-/* ------------------------------------------------------------------- reviews */
-
-export function newReviewId(): string {
-  session.reviewSeq += 1;
-  return `rev-${Date.now().toString(36)}-${session.reviewSeq}`;
-}
-
-export function openReview(entry: Omit<PendingReview, "id" | "createdAt" | "expiresAt"> & { timeoutSeconds: number }): PendingReview {
-  const review: PendingReview = {
-    id: newReviewId(),
-    kind: entry.kind,
-    title: entry.title,
-    question: entry.question,
-    options: entry.options,
-    createdAt: Date.now(),
-    expiresAt: Date.now() + Math.max(5, entry.timeoutSeconds) * 1000,
-    resolve: entry.resolve,
-  };
-  session.pending.set(review.id, review);
-  // 只保留最近 50 条,避免内存无限增长
-  if (session.pending.size > 50) {
-    const oldest = [...session.pending.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
-    if (oldest && !oldest.resolve) session.pending.delete(oldest.id);
-  }
-  return review;
-}
-
-export function answerReview(
-  id: string,
-  index: number,
-  comment?: string,
-  values?: Record<string, unknown>,
-): PendingReview | undefined {
-  const review = session.pending.get(id);
-  if (!review) return undefined;
-  if (index < 0) {
-    // 用户把对话框关掉了(ESC / X):这不是回答,卡片仍然算没答完
-    dismissReview(review);
-    return review;
-  }
-  const option = review.options[index] ?? String(index);
-  review.answer = { index, option, comment, values, at: Date.now() };
-  review.resolve?.(review.answer);
-  return review;
-}
-
-/** 用户关掉对话框:标记 dismissed 并唤醒等待者,但不算回答 */
-export function dismissReview(review: PendingReview): void {
-  review.dismissed = true;
-  review.resolve?.({ index: -1, option: "dismissed", at: Date.now() });
-}
-
-export function latestOpenReview(includeAnswered = false): PendingReview | undefined {
-  const all = [...session.pending.values()].sort((a, b) => b.createdAt - a.createdAt);
-  return includeAnswered ? all[0] : all.find((r) => !r.answer);
-}
-
-export function reviewPayload(review: PendingReview, waitSeconds: number) {
-  return {
-    review_id: review.id,
-    kind: review.kind,
-    title: review.title,
-    question: review.question,
-    options: review.options,
-    answered: Boolean(review.answer),
-    answer: review.answer?.option ?? null,
-    answer_index: review.answer?.index ?? null,
-    comment: review.answer?.comment ?? null,
-    /** 声明式卡片各控件的值(见 get_guide topic ui) */
-    values: review.answer?.values ?? null,
-    /** 用户在卡上选了图的话,这里会给出文件名(那张图已作为参考图加载) */
-    loaded_reference: review.loadedReference ?? null,
-    pending: !review.answer,
-    dismissed: Boolean(review.dismissed),
-    waited_seconds: waitSeconds,
-    seconds_until_card_closes: Math.max(
-      0,
-      Math.round((review.expiresAt - Date.now()) / 1000),
-    ),
-  };
-}
-
-/** 等待用户回答,最多 waitSeconds 秒;仍未回答就返回 pending */
-export async function waitForReview(
-  review: PendingReview,
-  waitSeconds: number,
-): Promise<PendingReview> {
-  if (review.answer) return review;
-  await new Promise<void>((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(finish, Math.max(0.05, waitSeconds) * 1000);
-    const previous = review.resolve;
-    review.resolve = (answer) => {
-      previous?.(answer);
-      finish();
-    };
-  });
-  return review;
 }

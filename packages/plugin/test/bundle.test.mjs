@@ -1,7 +1,7 @@
 /**
- * 交付产物冒烟测试 —— 直接加载真正发给用户的单文件插件 dist/blockbench_mcp.js,
+ * 交付产物冒烟测试 —— 直接加载真正发给用户的单文件插件 dist/luzzi_blockbench_mcp.js,
  * 调用 Blockbench 会调用的 onload,然后访问它起在回环上的 HTTP MCP 端点。
- *   pnpm --filter @anningui/blockbench-mcp test
+ *   pnpm --filter luzzi-blockbench-mcp test
  */
 import { test, expect, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const mock = (await import("./mock-blockbench.mjs")).installMockBlockbench();
 // 随机端口:39742 可能正被真 Blockbench 上的插件占用
 const PORT = 48100 + Math.floor(Math.random() * 400);
 
-await import("../dist/blockbench_mcp.js");
+await import("../dist/luzzi_blockbench_mcp.js");
 
 const registered = mock.state.registered;
 expect(registered, "the bundle must register a Blockbench plugin").toBeTruthy();
@@ -29,7 +29,7 @@ registered.options.onload();
 await new Promise((resolve) => setTimeout(resolve, 400));
 
 test("the shipped bundle registers a desktop plugin with settings and menu actions", () => {
-  expect(registered.id).toBe("blockbench_mcp");
+  expect(registered.id).toBe("luzzi_blockbench_mcp");
   expect(registered.options.variant).toBe("desktop");
   expect(registered.options.version).toBe(pkgVersion);
   expect(registered.options.min_version).toMatch(/^5\./);
@@ -37,16 +37,15 @@ test("the shipped bundle registers a desktop plugin with settings and menu actio
   expect(typeof registered.options.onunload).toBe("function");
   expect(globalThis.settings.bbmcp_port, "port setting registered").toBeTruthy();
   expect(globalThis.settings.bbmcp_secret, "token setting registered").toBeTruthy();
-  expect(globalThis.settings.bbmcp_allow_execute_script, "execute_script gate registered").toBeTruthy();
+  expect(globalThis.settings.bbmcp_allow_execute_script).toBeUndefined();
   expect(globalThis.settings.bbmcp_secret.value, "a random token is generated on load").not.toBe("");
   expect(globalThis.settings.bbmcp_secret.value.length, "24 random bytes as hex").toBe(48);
   // 关键回归:令牌必须写进我们自己的 storage key。
   // Blockbench 插件的 Setting 值在加载时并不会被恢复(实测:每次 Reload 都会拿到默认空值,
   // 于是每次生成新令牌 —— localStorage 里一度堆了 3 个不同的值),所以真相放在这里。
-  expect(
-    mock.storage.get("bbmcp_secret"),
-    "token is persisted to our own storage key",
-  ).toBe(globalThis.settings.bbmcp_secret.value);
+  expect(mock.storage.get("bbmcp_secret"), "token is persisted to our own storage key").toBe(
+    globalThis.settings.bbmcp_secret.value,
+  );
 });
 
 test("the token survives a plugin reload (regression: it used to change every load)", async () => {
@@ -83,7 +82,7 @@ test("onload starts the in-process HTTP MCP server and reports a usable tool cou
   const port = PORT;
   const health = await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.json());
   expect(health.ok).toBe(true);
-  expect(health.server).toBe("blockbench-mcp-pro");
+  expect(health.server).toBe("luzzi-blockbench-mcp");
   expect(health.mcp).toMatch(/\/mcp$/);
 
   const token = globalThis.settings.bbmcp_secret.value;
@@ -92,7 +91,7 @@ test("onload starts the in-process HTTP MCP server and reports a usable tool cou
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   }).then((r) => r.json());
-  expect(list.result.tools.length >= 60, `tools ${list.result.tools.length}`).toBeTruthy();
+  expect(list.result.tools).toHaveLength(35);
 
   const unauth = await fetch(`http://127.0.0.1:${port}/mcp`, {
     method: "POST",

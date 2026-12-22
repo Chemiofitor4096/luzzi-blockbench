@@ -1,35 +1,24 @@
 /** MCP JSON-RPC 层:initialize / tools / resources / prompts,并把图片变成 image 内容块 */
-import {
-  PROTOCOL_VERSION_MCP,
-  PROTOCOL_NAME,
-  TOOL_SPECS,
-  listToolsPayload,
-  resolveGuide,
-  GUIDE_TOPICS,
-} from "@bbmcp/shared";
+import { PROTOCOL_VERSION_MCP, PROTOCOL_NAME, TOOL_SPECS, listToolsPayload } from "@bbmcp/shared";
 import { PLUGIN_VERSION } from "./version.js";
 import { runTool } from "./dispatch.js";
 import { toErrorPayload } from "./errors.js";
-import { session } from "./session.js";
+import { logActivity, session } from "./session.js";
 
-type Content =
-  | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 type JsonRpcId = string | number | null;
 
 function text(value: unknown): string {
-  return typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "(undefined)");
+  return typeof value === "string" ? value : (JSON.stringify(value) ?? "(undefined)");
 }
 
 /** 把 data_url 字段抽出为 MCP image 块,并从 JSON 里去掉冗长的 base64 */
-function attachImages(
-  result: unknown,
-): { payload: unknown; images: Content[] } {
+function attachImages(result: unknown): { payload: unknown; images: Content[] } {
   const images: Content[] = [];
   const strip = (value: unknown, key?: string): unknown => {
     if (typeof value === "string") {
-      if (value.startsWith("data:image/")) {
+      if ((key === "data_url" || key === "composite_data_url") && value.startsWith("data:image/")) {
         const match = /^data:([^;]+);base64,(.+)$/.exec(value);
         if (match) images.push({ type: "image", data: match[2], mimeType: match[1] });
         return `[image:${key ?? "image"}]`;
@@ -49,33 +38,20 @@ function attachImages(
 
 function resourcesList() {
   return {
-    resources: GUIDE_TOPICS.map((topic) => ({
-      uri: `blockbench-guide://${topic}`,
-      name: `guide-${topic}`,
-      title: `Blockbench playbook: ${topic}`,
-      description: `How to do ${topic} well in Blockbench (read before acting).`,
-      mimeType: "text/markdown",
-    })).concat([
+    resources: [
       {
-        uri: "blockbench-mcp://activity",
+        uri: "luzzi-blockbench-mcp://activity",
         name: "activity-log",
         title: "Recent MCP activity",
         description: "Ring buffer of the last tool calls, with timing and failures.",
         mimeType: "application/json",
       },
-    ]),
+    ],
   };
 }
 
 function readResource(uri: string) {
-  if (uri.startsWith("blockbench-guide://")) {
-    const topic = uri.replace("blockbench-guide://", "");
-    const guide = resolveGuide(topic);
-    return {
-      contents: [{ uri, mimeType: "text/markdown", text: guide.text }],
-    };
-  }
-  if (uri === "blockbench-mcp://activity") {
+  if (uri === "luzzi-blockbench-mcp://activity") {
     return {
       contents: [
         {
@@ -86,7 +62,6 @@ function readResource(uri: string) {
               activity: session.activity.slice(-100),
               scoped_directory: session.scopedDirectory,
               references: session.references.length,
-              open_reviews: [...session.pending.values()].filter((r) => !r.answer).length,
             },
             null,
             2,
@@ -96,74 +71,6 @@ function readResource(uri: string) {
     };
   }
   return null;
-}
-
-function promptsList() {
-  return {
-    prompts: [
-      {
-        name: "model_from_reference",
-        description: "Build a detailed Blockbench model that matches a reference image, using the full loop.",
-        arguments: [
-          { name: "reference_name", description: "Reference id/name already loaded", required: false },
-          { name: "format", description: "Target format id (e.g. bedrock, java_block)", required: false },
-        ],
-      },
-      {
-        name: "polish_model",
-        description: "Raise a blockout to a detailed model: audit, generators, UV pass, texture pass, review.",
-        arguments: [{ name: "target", description: "prop | character | creature | hero", required: false }],
-      },
-    ],
-  };
-}
-
-function promptMessages(name: string, args: Record<string, unknown>) {
-  if (name === "model_from_reference") {
-    const reference = String(args?.reference_name ?? "the loaded reference");
-    const format = String(args?.format ?? "bedrock");
-    return {
-      description: "Reference-matched modeling loop",
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: [
-              `Build a detailed ${format} model matching ${reference}.`,
-              "1. health, get_project_summary, get_guide(modeling), get_guide(reference).",
-              "2. get_reference and actually look at it.",
-              "3. create_project with the right uv_mode, then scaffold the rough masses.",
-              `4. compare_reference after every pass until match_percent >= 85. Use measure_model for the numbers.`,
-              "5. Add real detail with add_hollow_volume / generate_array / extrude_chain / voxelize_matrix.",
-              "6. audit_complexity (must not be too_primitive), then pack_box_uv, shade_model_base, paint_face_features.",
-              "7. check_model + capture_views, fix what you see, then request_review before declaring it done.",
-            ].join("\n"),
-          },
-        },
-      ],
-    };
-  }
-  const target = String(args?.target ?? "character");
-  return {
-    description: "Polish an existing blockout",
-    messages: [
-      {
-        role: "user",
-        content: {
-          type: "text",
-          text: [
-            `Raise the current model to a polished ${target}.`,
-            "1. get_project_summary + check_model + audit_complexity to see where it stands.",
-            "2. get_guide(detailing) and add layering/silhouette breakers with the generators.",
-            "3. Re-run audit_complexity until it is not too_primitive.",
-            "4. pack_box_uv -> shade_model_base -> paint_face_features -> audit_texture_quality.",
-            "5. check_model, capture_views, then request_review.",
-          ].join("\n"),
-        },
-      },
-    ],
-  };
 }
 
 export async function handleMcp(
@@ -180,9 +87,7 @@ export async function handleMcp(
   return handleOne(message);
 }
 
-async function handleOne(
-  message: unknown,
-): Promise<{ status: number; body?: string; sessionId?: string }> {
+async function handleOne(message: unknown): Promise<{ status: number; body?: string; sessionId?: string }> {
   if (!message || typeof message !== "object") {
     return {
       status: 400,
@@ -195,7 +100,10 @@ async function handleOne(
   const method = msg.method;
 
   if (!method) {
-    return { status: 400, body: JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } }) };
+    return {
+      status: 400,
+      body: JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } }),
+    };
   }
   if (!hasId && method.startsWith("notifications/")) return { status: 202 };
 
@@ -211,10 +119,8 @@ async function handleOne(
           id,
           result: {
             protocolVersion: msg.params?.protocolVersion ?? PROTOCOL_VERSION_MCP,
-            capabilities: { tools: {}, resources: {}, prompts: {} },
+            capabilities: { tools: {}, resources: {} },
             serverInfo: { name: PROTOCOL_NAME, version: PLUGIN_VERSION },
-            instructions:
-              "Blockbench modeling server. Start with health, get_guide and get_project_summary. Use the generators for detail, the quality gates before texturing, and request_review before claiming work is finished.",
           },
         }),
       };
@@ -226,7 +132,8 @@ async function handleOne(
       const name = msg.params?.name ?? "";
       const started = Date.now();
       const envelope = await runTool(name, msg.params?.arguments);
-      const { payload, images } = attachImages(envelope.result);
+      const { payload, images } =
+        name === "get_model_json" ? { payload: envelope.result, images: [] } : attachImages(envelope.result);
       const content: Content[] = [
         {
           type: "text",
@@ -238,9 +145,7 @@ async function handleOne(
         },
         ...images,
       ];
-      session.activity.push({ at: started, tool: name, ok: envelope.ok, ms: Date.now() - started });
-      if (session.activity.length > 200)
-        session.activity.splice(0, session.activity.length - 200);
+      logActivity({ at: started, tool: name, ok: envelope.ok, ms: Date.now() - started });
       return ok({ content, isError: !envelope.ok });
     }
     case "resources/list":
@@ -259,24 +164,15 @@ async function handleOne(
       return ok(resource);
     }
     case "prompts/list":
-      return ok(promptsList());
-    case "prompts/get": {
-      const name = String(msg.params?.name ?? "");
-      if (name !== "model_from_reference" && name !== "polish_model")
-        return {
-          status: 200,
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id,
-            error: { code: -32602, message: `Unknown prompt: ${name}` },
-          }),
-        };
-      return ok(promptMessages(name, (msg.params?.arguments ?? {}) as Record<string, unknown>));
-    }
+      return ok({ prompts: [] });
     default:
       return {
         status: 200,
-        body: JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `Method not found: ${method}` },
+        }),
       };
   }
 }

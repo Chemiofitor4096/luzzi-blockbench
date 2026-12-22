@@ -4,14 +4,11 @@ import { CommandError, toErrorPayload } from "./errors.js";
 import { statusTools } from "./tools/status.js";
 import { projectTools } from "./tools/project.js";
 import { geometryTools } from "./tools/geometry.js";
-import { generatorTools } from "./tools/generators.js";
+import { uvTools } from "./tools/uv.js";
 import { paintTools } from "./tools/paint.js";
-import { animationTools } from "./tools/animation.js";
 import { qualityTools } from "./tools/quality.js";
 import { viewTools } from "./tools/views.js";
 import { referenceTools } from "./tools/reference.js";
-import { reviewTools } from "./tools/review.js";
-import { coverageTools } from "./tools/coverage.js";
 
 export type ToolHandler = (args: any) => unknown | Promise<unknown>;
 
@@ -19,37 +16,21 @@ export const handlers: Record<string, ToolHandler> = {
   ...statusTools,
   ...projectTools,
   ...geometryTools,
-  ...generatorTools,
   ...paintTools,
-  ...animationTools,
+  ...uvTools,
   ...qualityTools,
   ...viewTools,
   ...referenceTools,
-  ...reviewTools,
-  ...coverageTools,
 };
 
-/** 有些 MCP 客户端会把结构化参数序列化成 JSON 字符串;这里把它们解开 */
-export function coerceArguments(value: unknown, depth = 0): unknown {
-  if (depth > 12) return value;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
-      try {
-        return coerceArguments(JSON.parse(trimmed), depth + 1);
-      } catch {
-        return value;
-      }
-    }
+// Only unwrap whole arguments. JSON-like names, pixel rows and model strings are data.
+export function coerceArguments(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
     return value;
   }
-  if (Array.isArray(value)) return value.map((item) => coerceArguments(item, depth + 1));
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) out[key] = coerceArguments(item, depth + 1);
-    return out;
-  }
-  return value;
 }
 
 export type ToolEnvelope = {
@@ -60,8 +41,18 @@ export type ToolEnvelope = {
 };
 
 /** 校验并执行一个工具,永远返回信封(不抛) */
-export async function runTool(name: string, rawArgs: unknown): Promise<ToolEnvelope> {
-  const spec = TOOL_SPECS[name];
+let queue: Promise<void> = Promise.resolve();
+export function runTool(name: string, rawArgs: unknown): Promise<ToolEnvelope> {
+  const task = queue.then(() => execute(name, rawArgs));
+  queue = task.then(
+    () => {},
+    () => {},
+  );
+  return task;
+}
+
+async function execute(name: string, rawArgs: unknown): Promise<ToolEnvelope> {
+  const spec = Object.hasOwn(TOOL_SPECS, name) && TOOL_SPECS[name];
   if (!spec) {
     const error = toErrorPayload(
       new CommandError(
@@ -90,6 +81,17 @@ export async function runTool(name: string, rawArgs: unknown): Promise<ToolEnvel
     return { ok: false, summary: error.message, error };
   }
   try {
+    const { project_id } = parsed.data;
+    if (
+      project_id &&
+      !["switch_project", "get_project_summary", "get_elements"].includes(name) &&
+      project_id !== Project?.uuid
+    )
+      throw new CommandError(
+        "E_INVALID_PARAM",
+        "Active project changed. Compare project_id against list_projects.",
+        { expected: project_id, active: Project?.uuid ?? null },
+      );
     const result = await handler(parsed.data);
     return { ok: true, summary: `OK: ${name}`, result: result ?? null };
   } catch (err) {

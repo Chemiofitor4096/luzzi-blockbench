@@ -7,11 +7,7 @@ const RAD = Math.PI / 180;
 
 /** 按 Blockbench 的欧拉序 (X→Y→Z) 绕 pivot 旋转一个点,单位:度 */
 export function rotatePoint(point: Vec3, pivot: Vec3, rotation: Vec3): Vec3 {
-  let [x, y, z] = [
-    point[0] - pivot[0],
-    point[1] - pivot[1],
-    point[2] - pivot[2],
-  ];
+  let [x, y, z] = [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]];
   for (let axis = 0; axis < 3; axis += 1) {
     const degrees = rotation[axis] ?? 0;
     if (degrees === 0) continue;
@@ -27,19 +23,20 @@ export function rotatePoint(point: Vec3, pivot: Vec3, rotation: Vec3): Vec3 {
 
 /** 组合两个欧拉旋转 (current 后再施加 delta),返回等价的欧拉角 */
 export function composeRotation(current: Vec3, delta: Vec3): Vec3 {
-  const columns = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((axis) =>
-    rotatePoint(rotatePoint(axis, [0, 0, 0], current), [0, 0, 0], delta),
-  );
+  const columns = (
+    [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ] as Vec3[]
+  ).map((axis) => rotatePoint(rotatePoint(axis, [0, 0, 0], current), [0, 0, 0], delta));
   const pitch = Math.asin(Math.max(-1, Math.min(1, -columns[0][2])));
   const regular = Math.abs(Math.cos(pitch)) > 1e-8;
   return [
-    regular
-      ? (Math.atan2(columns[1][2], columns[2][2]) * 180) / Math.PI
-      : 0,
+    regular ? (Math.atan2(columns[1][2], columns[2][2]) * 180) / Math.PI : 0,
     (pitch * 180) / Math.PI,
-    (regular
-      ? Math.atan2(columns[0][1], columns[0][0])
-      : Math.atan2(-columns[1][0], columns[1][1])) * (180 / Math.PI),
+    (regular ? Math.atan2(columns[0][1], columns[0][0]) : Math.atan2(-columns[1][0], columns[1][1])) *
+      (180 / Math.PI),
   ];
 }
 
@@ -79,25 +76,44 @@ export function dist(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
-/** 8 个角点 (含 inflate) */
-export function boxCorners(
-  from: Vec3,
-  to: Vec3,
-  inflate = 0,
-): Vec3[] {
-  const lo = from.map((v, i) => Math.min(v, to[i]) - inflate) as Vec3;
-  const hi = from.map((v, i) => Math.max(v, to[i]) + inflate) as Vec3;
-  const out: Vec3[] = [];
-  for (const x of [lo[0], hi[0]])
-    for (const y of [lo[1], hi[1]])
-      for (const z of [lo[2], hi[2]]) out.push([x, y, z]);
-  return out;
+/** Blockbench builds the geometry around its original center. Inflate is
+ * applied to the signed half lengths before stretch. Java rescale, if
+ * enabled, is the native mesh scale around the pivot, not the box center. */
+type Dimensions = {
+  from?: Vec3;
+  to?: Vec3;
+  origin?: Vec3;
+  inflate?: number;
+  stretch?: Vec3;
+  meshScale?: Vec3;
+};
+
+export function signedExtent(cube: Dimensions): Vec3 {
+  return [0, 1, 2].map(
+    (i) =>
+      (cube.to![i] - cube.from![i] + 2 * (cube.inflate ?? 0)) *
+      (cube.stretch?.[i] ?? 1) *
+      (cube.meshScale?.[i] ?? 1),
+  ) as Vec3;
 }
 
-export function geometricVolume(from: Vec3, to: Vec3, inflate = 0): number {
-  return [0, 1, 2].reduce(
-    (v, i) =>
-      v * Math.max(0, Math.abs(to[i] - from[i]) + inflate * 2),
-    1,
+export function localCenter(cube: Dimensions): Vec3 {
+  return [0, 1, 2].map((i) => {
+    const pivot = cube.origin?.[i] ?? 0;
+    const center = (cube.from![i] + cube.to![i]) / 2;
+    return pivot + (center - pivot) * (cube.meshScale?.[i] ?? 1);
+  }) as Vec3;
+}
+
+export function boxCorners(cube: Dimensions): Vec3[] {
+  const center = localCenter(cube),
+    extent = signedExtent(cube);
+  return Array.from(
+    { length: 8 },
+    (_, k) => center.map((c, i) => c + (k & (1 << i) ? 0.5 : -0.5) * extent[i]) as Vec3,
   );
+}
+
+export function geometricVolume(cube: Dimensions): number {
+  return Math.abs(signedExtent(cube).reduce((a, b) => a * b, 1));
 }

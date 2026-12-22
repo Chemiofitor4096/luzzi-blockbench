@@ -1,8 +1,8 @@
 {
-  "name": "blockbench-mcp-pro",
+  "name": "luzzi-blockbench-mcp",
   "private": true,
-  "version": "1.0.0",
-  "description": "最完善的 Blockbench MCP —— 插件内进程 HTTP(S) MCP + stdio 网关双通道",
+  "version": "2.0.0",
+  "description": "Blockbench desktop MCP for model data, pixel textures, texel measurements and native previews.",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -13,18 +13,18 @@
     "typecheck": "cd packages/shared && npm run typecheck && cd ../plugin && npm run typecheck && cd ../../gateway && npm run typecheck",
     "test:unit": "cd packages/shared && npm test && cd ../plugin && npm test && cd ../../gateway && npm test",
     "test": "npm run build && npm run test:unit",
-    "verify": "npm run build && npm run typecheck && npm run test:unit",
+    "verify": "npm run build && npm run typecheck && npm run test:unit && node scripts/tools-docs.mjs --check",
     "pack:check": "cd packages/plugin && npm pack --dry-run",
-    "publish": "cd packages/plugin && npm publish --access public",
     "smoke:live": "node scripts/live-smoke.mjs",
-    "test:live": "node scripts/live-test.mjs",
-    "configure:pi": "node scripts/configure-pi-mcp.mjs"
+    "release": "npm run verify && node scripts/release.mjs",
+    "tools:docs": "npm run build && node scripts/tools-docs.mjs",
+    "test:editor": "npm run build && node scripts/editor-test.mjs"
   },
   "engines": {
     "node": ">=18"
   },
   "license": "MIT",
-  "packageManager": "pnpm@11.10.0",
+  "packageManager": "pnpm@10.14.0",
   "devDependencies": {
     "vitest": "^5.0.0"
   }

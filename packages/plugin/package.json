@@ -1,33 +1,29 @@
 {
-  "name": "@anningui/blockbench-mcp",
-  "version": "1.0.3",
-  "description": "Blockbench 的 MCP 服务器与插件:95 个工具,插件内进程 HTTP MCP + stdio 网关,建模/程序化细节/贴图/动画/质量门/人审/参考图比对",
+  "name": "luzzi-blockbench-mcp",
+  "version": "2.0.0",
+  "description": "Blockbench desktop MCP for model data, pixel textures, texel measurements and native previews.",
   "keywords": [
-    "mcp",
-    "model-context-protocol",
     "blockbench",
+    "mcp",
     "minecraft",
-    "modeling",
-    "texturing",
-    "animation",
-    "geckolib",
-    "ai"
+    "pixel-art",
+    "uv"
   ],
   "license": "MIT",
-  "author": "AnNingUI",
+  "author": "Luzzi",
   "type": "module",
   "main": "dist/gateway.mjs",
   "exports": {
     ".": "./dist/gateway.mjs",
-    "./plugin": "./dist/blockbench_mcp.js",
+    "./plugin": "./dist/luzzi_blockbench_mcp.js",
     "./package.json": "./package.json"
   },
   "bin": {
-    "blockbench-mcp": "bin/blockbench-mcp.mjs"
+    "luzzi-blockbench-mcp": "bin/luzzi-blockbench-mcp.mjs"
   },
   "files": [
     "bin",
-    "dist/blockbench_mcp.js",
+    "dist/luzzi_blockbench_mcp.js",
     "dist/gateway.mjs",
     "README.md",
     "LICENSE"
@@ -35,7 +31,7 @@
   "scripts": {
     "build": "rolldown -c build/rolldown.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p build/tsconfig.json --noEmit",
-    "test": "vitest run test/dispatch.test.mjs test/http.test.mjs test/bundle.test.mjs test/card.test.mjs test/package.test.mjs",
+    "test": "vitest run",
     "prepack": "npm run build",
     "prepublishOnly": "npm run build && npm run typecheck"
   },
@@ -55,12 +51,7 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/AnNingUI/blockbench-mcp-pro.git"
-  },
-  "bugs": {
-    "url": "https://github.com/AnNingUI/blockbench-mcp-pro/issues"
-  },
-  "homepage": "https://github.com/AnNingUI/blockbench-mcp-pro#readme"
+  "contributors": [
+    "AnNingUI (original Blockbench MCP Pro)"
+  ]
 }

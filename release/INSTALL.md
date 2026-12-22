@@ -1,80 +1,62 @@
-# 安装与真机测试(3 步)
+# 安装与连接
 
-## 1. 装插件
+## 加载插件
 
-把本目录的 `blockbench_mcp.js` 放到 Blockbench 的插件目录,然后**重启 Blockbench**:
+1. 使用桌面版 Blockbench 5.1.0 或更高版本。开发验证使用 5.2.4。如果使用 ZIP，先解压到固定文件夹。
+2. 如果已经安装 Blockbench MCP Pro，先停用它。同一端口只能启动一个服务。旧工程无需转换。
+3. 打开 Blockbench 的插件管理器，选择 **从文件加载插件**（Load Plugin from File），选取 `luzzi_blockbench_mcp.js`。保留这个文件名，它和插件 ID 相同。
+4. 若编辑器询问网络权限，允许本插件使用本机网络模块后即可启动。需要读写文件时，编辑器可能另行询问文件模块权限。
+5. 在 **工具 → Luzzi MCP Server Status / Token** 确认版本、RUNNING 和 35 个工具。自动启动关闭时，从 **工具 → Luzzi Start MCP Server** 启动。停止时使用 **Luzzi Stop MCP Server**。
 
-```
-%APPDATA%/Blockbench/plugins/blockbench_mcp.js
-```
+## 已有 MCP 客户端
 
-或 `File ▸ Plugins ▸ Load Plugin from File` → 选这个文件。
+新版沿用原插件的 `bbmcp_secret` 存储键和默认端口，通常可以沿用原连接地址及令牌。重新连接客户端以刷新缓存的工具。若仍显示 `get_guide`、`request_review` 或旧工具数量，检查是否有旧服务占用端口，再重启 MCP 连接或新建会话。服务名应是 `luzzi-blockbench-mcp`，客户端连接名称可继续使用 `blockbench`。
 
-- ⚠️ **不要改文件名**:Blockbench 要求「文件名(去掉 .js)= 插件 id」,本插件 id 是 `blockbench_mcp`
-- 首次会问网络权限 → 选 **Always allow for this plugin**
-- 成功标志:右下角提示 `Blockbench MCP ready → http://127.0.0.1:39742/mcp`
+## 直接使用 HTTP
 
-验证:
+从状态窗口复制地址和 Authorization 头到客户端。下面的占位符只在本机替换。
 
-```bash
-curl http://127.0.0.1:39742/health
-# {"ok":true,"server":"blockbench-mcp-pro","version":"1.0.1",...}
-```
-
-## 2. 配 MCP(令牌是随机生成的,不要用占位符)
-
-**自动写入(推荐,会先备份 `~/.pi/agent/mcp.json.bak`)**
-
-```bash
-node scripts/configure-pi-mcp.mjs            # 从 Blockbench 的设置存储里读令牌,写入 pi 配置
-node scripts/configure-pi-mcp.mjs --dry-run  # 只看会写什么
-node scripts/configure-pi-mcp.mjs --stdio    # 想用 npx stdio 网关而不是 HTTP 时加这个
+```json
+{
+  "mcpServers": {
+    "blockbench": {
+      "url": "http://127.0.0.1:39742/mcp",
+      "headers": { "Authorization": "Bearer <本机令牌>" }
+    }
+  }
+}
 ```
 
-**手动方式**:令牌见 `Tools ▸ MCP Server Status / Token`,按本目录
-`pi-mcp-blockbench.json` 的结构填进 `~/.pi/agent/mcp.json`。
+如果客户端支持把令牌放在环境变量中，优先用变量引用。Codex 的 TOML 配置可写成下面这样，并让客户端进程在启动时读取 `BBMCP_TOKEN`。
 
-配好后在 pi 里执行 `/reload`。
-
-> 注意路径是 `~/.pi/agent/mcp.json`(`agent`,不是 `agents`)。
-> 令牌会被持久化 —— 在 Blockbench 里 Reload 插件不会换令牌(这是 1.0.1 修的一个 bug)。
-
-## 3. 跑真机全量测试(正式 + 边缘)
-
-```bash
-node scripts/live-test.mjs --token <MCP Access Token> --out ./out/live-test
-# 或
-pnpm run test:live -- --token <token>
+```toml
+[mcp_servers.blockbench]
+url = "http://127.0.0.1:39742/mcp"
+bearer_token_env_var = "BBMCP_TOKEN"
 ```
 
-它会:
+## 仅支持 stdio 的客户端
 
-1. 在 Blockbench 里新建一个 `bbmcp-live-test` 工程(不动你已有的工程 tab)
-2. 依次跑 **10 组、30+ 个用例**:发现/只读、工程与几何、程序化生成器、质量门、UV 与贴图、材质通道、动画、
-   渲染与参考图、覆盖类工具(action/settings/plugins/undo/execute_script)、人审门、文件与作用域、
-   **边缘用例**(未知工具/未知参数/类型错误/side 矛盾/缺父级/环状父子/UV 越界/贴图输入错误/错误路径)、
-   **传输层硬化**(401/403 Origin/403 Host/411 chunked/415/405/404/400)、协议(resources/prompts)、并发
-3. 把每个视角的截图、UV 图、贴图放大图、参考图对比图 **PNG 落盘**
-4. 写出 `out/live-test/live-report.json`(逐用例结果 + 产物清单)
+使用 Node.js 18 或更高版本，命令是 `node`，参数是解压后的 `gateway.mjs` 绝对路径。启动客户端前，为它或网关进程设置环境变量 `BBMCP_TOKEN`。端口有变化时同时设置 `BBMCP_URL`。网关只转发 JSON-RPC，Blockbench 和插件要保持运行。
 
-**唯一需要你点一下的地方**:「作用域」那两个用例会弹出 Blockbench 权限对话框,点 **Allow this folder**
-(目录就是 `--out` 指向的位置)。其余全自动;人审用例弹出的对话框会在 5 秒后自动关闭,不用管它。
-
-退出码 0 = 全绿。
-
-### 常用参数
-
-| 参数 | 说明 |
-|---|---|
-| `--token <t>` | MCP Access Token(或环境变量 `BBMCP_TOKEN`) |
-| `--out <dir>` | 产物目录,默认 `out/live-test` |
-| `--scoped <dir>` | 文件用例的目录,默认同 `--out` |
-| `--only <子串>` | 只跑名字匹配的用例(逗号分隔) |
-| `--skip <子串>` | 跳过名字匹配的用例 |
-| `--url <url>` | 覆盖端点 |
-
-### 更快的冒烟(约 10 秒)
-
-```bash
-node scripts/live-smoke.mjs --token <token> --out ./out/live-smoke
+```json
+{
+  "mcpServers": {
+    "blockbench": {
+      "command": "node",
+      "args": ["C:/Projects/luzzi-blockbench/release/gateway.mjs"]
+    }
+  }
+}
 ```
+
+同一客户端选一种连接方式即可。不要把真实令牌放进仓库、截图、聊天或命令行历史中。
+
+## 验证与排查
+
+- 用 `GET http://127.0.0.1:39742/health` 确认服务名和版本。这个地址只报告服务状态。MCP 客户端连接 `/mcp`，通过 `health` 工具核对 `tool_count` 与编辑器版本，再试 `list_projects`。
+- 连接失败时检查 RUNNING、端口及本机代理。401 表示需在本机核对令牌。修改设置中的端口或令牌后，停服再启动并更新客户端。
+- 使用 `project_scope` 的 `request` 动作指定已有目录的绝对路径，并在编辑器内确认。授权适用于当前插件会话，所有连接共享，`revoke` 撤销。选择专用工程目录。保存和导出默认拒绝覆盖已有文件。
+- 大型模型优先用分段 `get_elements`，或在授权目录里打开与保存文件。单次 HTTP 请求体上限 8 MiB。含 PNG 的模型 JSON 可能超过客户端返回长度限制。
+- 临时预览 GUI 或手持槽需要格式支持 Display、单视口，并且当前在编辑或展示模式。可先用默认 `capture_views` 核对当前视口。
+- 回退时停用新版，再启用原插件并刷新 MCP 连接。旧版工具调用参数与新版不完全相同。

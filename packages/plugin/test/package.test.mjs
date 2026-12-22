@@ -1,6 +1,6 @@
 /**
  * 打包体检 —— 确认 npm 包内容正确、CLI 可用、网关文件随包发布。
- *   pnpm --filter @anningui/blockbench-mcp test   (先 pnpm run build)
+ *   pnpm --filter luzzi-blockbench-mcp test   (先 pnpm run build)
  */
 import { test, expect, afterAll } from "vitest";
 import { execFile } from "node:child_process";
@@ -15,31 +15,39 @@ const pkgRoot = path.resolve(here, "..");
 const pkg = JSON.parse(readFileSync(path.join(pkgRoot, "package.json"), "utf8"));
 
 const cli = async (...args) => {
-  const { stdout } = await run(process.execPath, [path.join(pkgRoot, "bin", "blockbench-mcp.mjs"), ...args]);
+  const { stdout } = await run(process.execPath, [
+    path.join(pkgRoot, "bin", "luzzi-blockbench-mcp.mjs"),
+    ...args,
+  ]);
   return stdout.trim();
 };
 
-test("package metadata is publishable under the requested scope", () => {
-  expect(pkg.name).toBe("@anningui/blockbench-mcp");
+test("package metadata is publishable under the new project name", () => {
+  expect(pkg.name).toBe("luzzi-blockbench-mcp");
   expect(pkg.publishConfig.access).toBe("public");
   expect(pkg.license).toBe("MIT");
   expect(pkg.type).toBe("module");
-  expect(pkg.bin["blockbench-mcp"]).toBeTruthy();
+  expect(pkg.bin["luzzi-blockbench-mcp"]).toBeTruthy();
   expect(pkg.files.includes("bin")).toBeTruthy();
-  expect(pkg.files.includes("dist/blockbench_mcp.js")).toBeTruthy();
+  expect(pkg.files.includes("dist/luzzi_blockbench_mcp.js")).toBeTruthy();
   expect(pkg.files.includes("dist/gateway.mjs")).toBeTruthy();
   expect(pkg.dependencies, "everything is bundled — no runtime dependencies").toBe(undefined);
   expect(pkg.scripts.prepublishOnly.includes("build")).toBe(true);
 });
 
 test("build outputs all three artifacts the package needs", () => {
-  for (const file of ["blockbench_mcp.js", "gateway.mjs", "testing.mjs"])
+  for (const file of ["luzzi_blockbench_mcp.js", "gateway.mjs", "testing.mjs"])
     expect(existsSync(path.join(pkgRoot, "dist", file)), `missing dist/${file}`).toBeTruthy();
-  const plugin = readFileSync(path.join(pkgRoot, "dist", "blockbench_mcp.js"), "utf8");
-  // Blockbench 按文件名推导插件 id:dist/blockbench_mcp.js ↔ Plugin.register("blockbench_mcp")
+  const plugin = readFileSync(path.join(pkgRoot, "dist", "luzzi_blockbench_mcp.js"), "utf8");
+  // Blockbench 按文件名推导插件 id:dist/luzzi_blockbench_mcp.js ↔ Plugin.register("luzzi_blockbench_mcp")
   const registeredId = /Plugin\.register\("([^"]+)"/.exec(plugin)?.[1];
-  expect(registeredId, "the plugin registers itself under an id equal to the bundle file name").toBe("blockbench_mcp");
-  expect(path.basename(path.join(pkgRoot, "dist", "blockbench_mcp.js"), ".js"), "Blockbench requires the file name (minus .js) to equal the plugin id").toBe(registeredId);
+  expect(registeredId, "the plugin registers itself under an id equal to the bundle file name").toBe(
+    "luzzi_blockbench_mcp",
+  );
+  expect(
+    path.basename(path.join(pkgRoot, "dist", "luzzi_blockbench_mcp.js"), ".js"),
+    "Blockbench requires the file name (minus .js) to equal the plugin id",
+  ).toBe(registeredId);
   const gateway = readFileSync(path.join(pkgRoot, "dist", "gateway.mjs"), "utf8");
   expect(gateway).toMatch(/startGateway/);
   expect(gateway).toMatch(/^#!\/usr\/bin\/env node/);
@@ -52,10 +60,9 @@ test("CLI flags answer the questions the docs promise", async () => {
 
   const pluginPath = await cli("--plugin-path");
   expect(existsSync(pluginPath), `--plugin-path points at a real file: ${pluginPath}`).toBeTruthy();
-  expect(pluginPath).toMatch(/blockbench_mcp\.js$/);
+  expect(pluginPath).toMatch(/luzzi_blockbench_mcp\.js$/);
 
   expect(await cli("--http-url")).toBe("http://127.0.0.1:39742/mcp");
-  expect(await cli("--cdn-url")).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/@anningui\/blockbench-mcp\//);
 });
 
 test("the CLI defaults to running the stdio gateway", async () => {
@@ -76,7 +83,7 @@ test("the CLI defaults to running the stdio gateway", async () => {
 
   const child = (await import("node:child_process")).spawn(
     process.execPath,
-    [path.join(pkgRoot, "bin", "blockbench-mcp.mjs")],
+    [path.join(pkgRoot, "bin", "luzzi-blockbench-mcp.mjs")],
     {
       env: {
         ...process.env,
@@ -104,5 +111,8 @@ test("the CLI defaults to running the stdio gateway", async () => {
   child.kill();
   server.close();
   expect(response.result).toEqual({ tools: ["from-plugin"] });
-  expect(received.some((request) => request.includes("Bearer cli-token")), "token forwarded").toBeTruthy();
+  expect(
+    received.some((request) => request.includes("Bearer cli-token")),
+    "token forwarded",
+  ).toBeTruthy();
 });

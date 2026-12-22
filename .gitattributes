@@ -1,0 +1,5 @@
+# Keep published bytes identical on Windows, including release checksums.
+release/* text eol=lf
+release/*.zip binary
+docs/tools.json text eol=lf
+docs/tools.md text eol=lf

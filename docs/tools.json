@@ -1,0 +1,3376 @@
+{
+  "tools": [
+    {
+      "name": "health",
+      "description": "Server, Blockbench version, active project and supported operations.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_formats",
+      "description": "Installed model formats, codecs and UV capabilities.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_projects",
+      "description": "Open tabs with stable UUIDs, format, name and active state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "switch_project",
+      "description": "Select an existing tab by UUID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "project_id"
+        ]
+      }
+    },
+    {
+      "name": "create_project",
+      "description": "Create a new tab. Texture dimensions are UV canvas units.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uv_mode": {
+            "type": "string",
+            "enum": [
+              "box",
+              "face",
+              "auto"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "geometry_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "texture_width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "texture_height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "format"
+        ]
+      }
+    },
+    {
+      "name": "open_project",
+      "description": "Read a scoped .bbmodel or Java block JSON into a new tab. No overwrite.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "codec": {
+            "type": "string",
+            "enum": [
+              "project",
+              "java_block"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "get_project_summary",
+      "description": "Project metadata, counts and optional outliner. Does not switch tabs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "outliner": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_project_meta",
+      "description": "Edit metadata or resize the UV coordinate system while keeping atlas pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "geometry_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "texture_width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "texture_height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_elements",
+      "description": "Groups and cubes with signed coordinates, pivots, per-face UVs, rotations and texture UUIDs. Optional paging.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_model_json",
+      "description": "Compile a project (.bbmodel), Java block or active JSON codec in memory. The project includes PNGs by default. Java bitmaps=true adds a separate resource-to-PNG map.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "codec": {
+            "type": "string",
+            "enum": [
+              "project",
+              "java_block",
+              "active"
+            ]
+          },
+          "bitmaps": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "apply_model_json",
+      "description": "Import project or Java JSON into a new tab (default), or merge via native undo in the active tab. External images require a scoped file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "new",
+              "merge"
+            ]
+          },
+          "codec": {
+            "type": "string",
+            "enum": [
+              "project",
+              "java_block"
+            ]
+          },
+          "model": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "bitmaps": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "codec",
+          "model"
+        ]
+      }
+    },
+    {
+      "name": "save_project",
+      "description": "Save a .bbmodel copy including textures in the approved directory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "export_model",
+      "description": "Write a scoped export using an installed codec (defaults to active format).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean"
+          },
+          "codec": {
+            "type": "string",
+            "minLength": 1
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "project_scope",
+      "description": "Inspect, request or revoke the user-approved file directory for this session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "get",
+              "request",
+              "revoke"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "apply_operations",
+      "description": "Ordered create_group, create_cube, update, set_face and delete operations in one undo. Reference UUIDs, unique names or earlier local ids. Parent root detaches. texture=null disables a face, false clears its assignment. dry_run validates without writing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "create_group"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "parent": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "rotation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "visibility": {
+                      "type": "boolean"
+                    },
+                    "export": {
+                      "type": "boolean"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "name"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "create_cube"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "parent": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "rotation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "visibility": {
+                      "type": "boolean"
+                    },
+                    "export": {
+                      "type": "boolean"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stretch": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "inflate": {
+                      "type": "number"
+                    },
+                    "box_uv": {
+                      "type": "boolean"
+                    },
+                    "uv_offset": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "mirror_uv": {
+                      "type": "boolean"
+                    },
+                    "autouv": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "shade": {
+                      "type": "boolean"
+                    },
+                    "rescale": {
+                      "type": "boolean"
+                    },
+                    "texture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "faces": {
+                      "type": "object",
+                      "properties": {
+                        "north": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "south": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "east": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "west": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "up": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "down": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "name",
+                    "from",
+                    "to"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "update"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "parent": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "rotation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "visibility": {
+                      "type": "boolean"
+                    },
+                    "export": {
+                      "type": "boolean"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stretch": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "inflate": {
+                      "type": "number"
+                    },
+                    "box_uv": {
+                      "type": "boolean"
+                    },
+                    "uv_offset": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "mirror_uv": {
+                      "type": "boolean"
+                    },
+                    "autouv": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "shade": {
+                      "type": "boolean"
+                    },
+                    "rescale": {
+                      "type": "boolean"
+                    },
+                    "texture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "faces": {
+                      "type": "object",
+                      "properties": {
+                        "north": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "south": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "east": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "west": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "up": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "down": {
+                          "type": "object",
+                          "properties": {
+                            "uv": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 4,
+                              "maxItems": 4
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    0
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    90
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    180
+                                  ]
+                                },
+                                {
+                                  "type": "number",
+                                  "enum": [
+                                    270
+                                  ]
+                                }
+                              ]
+                            },
+                            "texture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cullface": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "north",
+                                    "south",
+                                    "east",
+                                    "west",
+                                    "up",
+                                    "down"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ]
+                                }
+                              ]
+                            },
+                            "tint": {
+                              "type": "integer"
+                            },
+                            "material_name": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "ref"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set_face"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "face": {
+                      "type": "string",
+                      "enum": [
+                        "north",
+                        "south",
+                        "east",
+                        "west",
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "uv": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "rotation": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "enum": [
+                            0
+                          ]
+                        },
+                        {
+                          "type": "number",
+                          "enum": [
+                            90
+                          ]
+                        },
+                        {
+                          "type": "number",
+                          "enum": [
+                            180
+                          ]
+                        },
+                        {
+                          "type": "number",
+                          "enum": [
+                            270
+                          ]
+                        }
+                      ]
+                    },
+                    "texture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cullface": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "north",
+                            "south",
+                            "east",
+                            "west",
+                            "up",
+                            "down"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      ]
+                    },
+                    "tint": {
+                      "type": "integer"
+                    },
+                    "material_name": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "ref",
+                    "face"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "delete"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "ref"
+                  ]
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          },
+          "undo_label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "operations"
+        ]
+      }
+    },
+    {
+      "name": "transform_elements",
+      "description": "Transform subtrees in parent space. Angles in degrees. A mirror reflects in place about pivot along the named axis.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "translate": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rotate": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "scale": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "pivot": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "mirror": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "refs"
+        ]
+      }
+    },
+    {
+      "name": "duplicate_elements",
+      "description": "Copy entire cube/group subtrees, preserving face data. count counts copies. offset and rotate are per-copy steps around pivot. Optional mirror.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rotate": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "pivot": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "mirror": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "parent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "suffix": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "refs"
+        ]
+      }
+    },
+    {
+      "name": "measure_model",
+      "description": "World bounds, dimensions and volume statistics, optionally restricted to named subtrees.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check_model",
+      "description": "Technical findings with severity and evidence. auto follows project format. Profiles and per-code severity overrides never change geometry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "minecraft",
+              "generic",
+              "solid"
+            ]
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "off",
+                "info",
+                "warn",
+                "error"
+              ]
+            }
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "analyze_texel_density",
+      "description": "Measure actual per-face texels per local model unit. Separates patterned, solid, transparent and unknown samples. Optional expected density, relative tolerance, seam phase and frame index.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "expected": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "tolerance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "include_hidden": {
+            "type": "boolean"
+          },
+          "seams": {
+            "type": "boolean"
+          },
+          "sample": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "issues",
+              "all"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_uv_layout",
+      "description": "UV units, shared regions and partial overlap by texture. Specify texture for a multi-atlas PNG.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "cubes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "include_overlaps": {
+            "type": "boolean"
+          },
+          "image": {
+            "type": "boolean"
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "max_edge": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 2048
+          },
+          "labels": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "edit_uv",
+      "description": "Auto-map or pack cubes, or transform explicit faces. Texture filters existing faces. Packing repositions UVs without moving pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pack",
+              "transform"
+            ]
+          },
+          "cubes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "box",
+              "face",
+              "auto"
+            ]
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "padding": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "auto_resize": {
+            "type": "boolean"
+          },
+          "preserve_others": {
+            "type": "boolean"
+          },
+          "power_of_two": {
+            "type": "boolean"
+          },
+          "max_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cube": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "face": {
+                  "type": "string",
+                  "enum": [
+                    "north",
+                    "south",
+                    "east",
+                    "west",
+                    "up",
+                    "down"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "cube",
+                "face"
+              ]
+            },
+            "minItems": 1
+          },
+          "translate": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "scale": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "pivot": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "rotate": {
+            "type": "string",
+            "enum": [
+              "0",
+              "90",
+              "180",
+              "270"
+            ]
+          },
+          "clamp_to_texture": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "list_textures",
+      "description": "Texture IDs, bitmap and UV sizes and animation frame information.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ensure_texture",
+      "description": "Find or create a texture by name without replacing its pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "fill": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "assign_texture",
+      "description": "Assign a texture to cubes or selected faces.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cubes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south",
+                "east",
+                "west",
+                "up",
+                "down"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "texture",
+          "cubes"
+        ]
+      }
+    },
+    {
+      "name": "get_texture",
+      "description": "Read an atlas PNG, face, or [x,y,width,height] pixel region. Output as image, RGBA hex rows or revision only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "face": {
+            "type": "object",
+            "properties": {
+              "cube": {
+                "type": "string",
+                "minLength": 1
+              },
+              "face": {
+                "type": "string",
+                "enum": [
+                  "north",
+                  "south",
+                  "east",
+                  "west",
+                  "up",
+                  "down"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "cube",
+              "face"
+            ]
+          },
+          "rect": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "output": {
+            "type": "string",
+            "enum": [
+              "image",
+              "pixels",
+              "revision"
+            ]
+          },
+          "max_edge": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 2048
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "edit_texture",
+      "description": "Apply ordered pixel edits to a single bitmap in one undo step. Each edit targets the atlas, a face or a [x,y,width,height] region. Coordinates are local pixel indices. null clears a pixel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "face": {
+                  "type": "object",
+                  "properties": {
+                    "cube": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "face": {
+                      "type": "string",
+                      "enum": [
+                        "north",
+                        "south",
+                        "east",
+                        "west",
+                        "up",
+                        "down"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "cube",
+                    "face"
+                  ]
+                },
+                "rect": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "ops": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "fill"
+                            ]
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "color"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "rect"
+                            ]
+                          },
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "width": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8192
+                          },
+                          "height": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8192
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "width",
+                          "height",
+                          "color"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "ellipse"
+                            ]
+                          },
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "width": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8192
+                          },
+                          "height": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8192
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "width",
+                          "height",
+                          "color"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "line"
+                            ]
+                          },
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "x2": {
+                            "type": "integer"
+                          },
+                          "y2": {
+                            "type": "integer"
+                          },
+                          "width": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8192
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "x2",
+                          "y2",
+                          "color"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "pixels"
+                            ]
+                          },
+                          "pixels": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "integer"
+                                },
+                                "y": {
+                                  "type": "integer"
+                                },
+                                "color": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false,
+                              "required": [
+                                "x",
+                                "y",
+                                "color"
+                              ]
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "pixels"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "grid"
+                            ]
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minItems": 1
+                          },
+                          "palette": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "rows",
+                          "palette"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "replace"
+                            ]
+                          },
+                          "from": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tolerance": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 255
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "from",
+                          "to"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flood"
+                            ]
+                          },
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tolerance": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "diagonal": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "color"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "copy"
+                            ]
+                          },
+                          "source": {
+                            "type": "object",
+                            "properties": {
+                              "cube": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "face": {
+                                "type": "string",
+                                "enum": [
+                                  "north",
+                                  "south",
+                                  "east",
+                                  "west",
+                                  "up",
+                                  "down"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "cube",
+                              "face"
+                            ]
+                          },
+                          "flip_x": {
+                            "type": "boolean"
+                          },
+                          "flip_y": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "source"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "transform"
+                            ]
+                          },
+                          "operation": {
+                            "type": "string",
+                            "enum": [
+                              "flip_x",
+                              "flip_y",
+                              "rotate_90",
+                              "rotate_180",
+                              "rotate_270"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "operation"
+                        ]
+                      }
+                    ]
+                  },
+                  "minItems": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "ops"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "analyze_texture",
+      "description": "Color counts, transparency and revision of an atlas or face.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "face": {
+            "type": "object",
+            "properties": {
+              "cube": {
+                "type": "string",
+                "minLength": 1
+              },
+              "face": {
+                "type": "string",
+                "enum": [
+                  "north",
+                  "south",
+                  "east",
+                  "west",
+                  "up",
+                  "down"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "cube",
+              "face"
+            ]
+          },
+          "rect": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "max_colors": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "resize_texture",
+      "description": "Nearest-neighbor bitmap resize. Optionally rescale the project UV canvas and coordinates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "rescale_uvs": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "width",
+          "height"
+        ]
+      }
+    },
+    {
+      "name": "texture_png",
+      "description": "Import or export a scoped PNG. Import leaves UV coordinates unchanged by default.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean"
+          },
+          "texture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "import",
+              "export"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_revision": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "capture_views",
+      "description": "Native selected viewport by default. Set views for framed orthographic shots. display uses an active slot or temporarily previews a specified slot. Optional unlit, solid or wireframe render.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "viewport",
+              "orthographic",
+              "display",
+              "unlit",
+              "solid",
+              "wireframe"
+            ]
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "gui",
+              "firstperson_righthand",
+              "firstperson_lefthand",
+              "thirdperson_righthand",
+              "thirdperson_lefthand",
+              "head",
+              "ground",
+              "fixed"
+            ]
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south",
+                "east",
+                "west",
+                "up",
+                "down",
+                "iso"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 7
+          },
+          "max_edge": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 2048
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg"
+            ]
+          },
+          "quality": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "silhouette": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_camera_angle",
+      "description": "Change only the selected preview camera, by preset or by position and target.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south",
+              "east",
+              "west",
+              "up",
+              "down",
+              "iso"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reference_images",
+      "description": "Manage session reference images. Compare returns silhouette overlap and a composite image.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "load",
+              "list",
+              "get",
+              "clear",
+              "compare"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south",
+              "east",
+              "west",
+              "up",
+              "down",
+              "iso"
+            ]
+          },
+          "alpha_threshold": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "undo",
+      "description": "Undo one editor edit in the active tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "redo",
+      "description": "Redo one editor edit in the active tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional active project UUID guard. Summary and element reads also accept inactive tabs."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

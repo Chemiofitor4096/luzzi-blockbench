@@ -1,20 +1,16 @@
 /** UV 逻辑(纯) —— 面空间映射 / 布局检查 / shelf 打包 / UV 模式判定 */
-import type { Vec3 } from "./vec.js";
+import { signedExtent, type Vec3 } from "./vec.js";
 
-export const FACE_NAMES = [
-  "north",
-  "south",
-  "east",
-  "west",
-  "up",
-  "down",
-] as const;
+export const FACE_NAMES = ["north", "south", "east", "west", "up", "down"] as const;
 export type FaceName = (typeof FACE_NAMES)[number];
 
 export type UvMode = "box" | "face";
 
 /** 纹理像素尺寸(整数,至少 1) */
-export function cubeExtent(from: Vec3, to: Vec3): {
+export function cubeExtent(
+  from: Vec3,
+  to: Vec3,
+): {
   w: number;
   h: number;
   d: number;
@@ -27,10 +23,7 @@ export function cubeExtent(from: Vec3, to: Vec3): {
 }
 
 /** 该面的贴图展开尺寸 (w,h) */
-export function faceFootprint(
-  extent: { w: number; h: number; d: number },
-  face: FaceName,
-): [number, number] {
+export function faceFootprint(extent: { w: number; h: number; d: number }, face: FaceName): [number, number] {
   if (face === "up" || face === "down") return [extent.w, extent.d];
   if (face === "east" || face === "west") return [extent.d, extent.h];
   return [extent.w, extent.h];
@@ -44,16 +37,9 @@ export type FaceSpace = {
 };
 
 /** 由面的 uv 矩形 + rotation 得到"面局部像素空间" */
-export function resolveFaceSpace(
-  uv: number[] | undefined,
-  rotationRaw: number | undefined,
-): FaceSpace {
-  const safe = (
-    uv && uv.length >= 4 ? uv.slice(0, 4) : [0, 0, 1, 1]
-  ) as [number, number, number, number];
-  const rotation = ([0, 90, 180, 270].includes(rotationRaw ?? 0)
-    ? rotationRaw
-    : 0) as FaceSpace["rotation"];
+export function resolveFaceSpace(uv: number[] | undefined, rotationRaw: number | undefined): FaceSpace {
+  const safe = (uv && uv.length >= 4 ? uv.slice(0, 4) : [0, 0, 1, 1]) as [number, number, number, number];
+  const rotation = ([0, 90, 180, 270].includes(rotationRaw ?? 0) ? rotationRaw : 0) as FaceSpace["rotation"];
   const atlasW = Math.max(1, Math.round(Math.abs(safe[2] - safe[0])));
   const atlasH = Math.max(1, Math.round(Math.abs(safe[3] - safe[1])));
   const quarterTurn = rotation === 90 || rotation === 270;
@@ -65,28 +51,17 @@ export function resolveFaceSpace(
   };
 }
 
-function rotateLocal(
-  u: number,
-  v: number,
-  rotation: FaceSpace["rotation"],
-): [number, number] {
-  if (rotation === 90) return [1 - v, u];
+function rotateLocal(u: number, v: number, rotation: FaceSpace["rotation"]): [number, number] {
+  // Native Cube UV vertex order (top-left maps to bottom-left at 90 degrees).
+  if (rotation === 90) return [v, 1 - u];
   if (rotation === 180) return [1 - u, 1 - v];
-  if (rotation === 270) return [v, 1 - u];
+  if (rotation === 270) return [1 - v, u];
   return [u, v];
 }
 
 /** 面局部像素中心 → 图集像素坐标 (含 rotation 与 UV 翻转方向) */
-export function faceLocalToAtlas(
-  space: FaceSpace,
-  x: number,
-  y: number,
-): [number, number] {
-  const [u, v] = rotateLocal(
-    (x + 0.5) / space.width,
-    (y + 0.5) / space.height,
-    space.rotation,
-  );
+export function faceLocalToAtlas(space: FaceSpace, x: number, y: number): [number, number] {
+  const [u, v] = rotateLocal((x + 0.5) / space.width, (y + 0.5) / space.height, space.rotation);
   return [
     Math.floor(space.uv[0] + (space.uv[2] - space.uv[0]) * u),
     Math.floor(space.uv[1] + (space.uv[3] - space.uv[1]) * v),
@@ -94,16 +69,9 @@ export function faceLocalToAtlas(
 }
 
 /** 面局部像素角 → 图集坐标(浮点,用于覆盖区计算) */
-export function faceLocalCornerToAtlas(
-  space: FaceSpace,
-  x: number,
-  y: number,
-): [number, number] {
+export function faceLocalCornerToAtlas(space: FaceSpace, x: number, y: number): [number, number] {
   const [u, v] = rotateLocal(x / space.width, y / space.height, space.rotation);
-  return [
-    space.uv[0] + (space.uv[2] - space.uv[0]) * u,
-    space.uv[1] + (space.uv[3] - space.uv[1]) * v,
-  ];
+  return [space.uv[0] + (space.uv[2] - space.uv[0]) * u, space.uv[1] + (space.uv[3] - space.uv[1]) * v];
 }
 
 export type UvIsland = {
@@ -112,9 +80,7 @@ export type UvIsland = {
   face: FaceName;
   uv: [number, number, number, number];
   bounds: [number, number, number, number];
-  pixel_size: [number, number];
-  expected_size: [number, number];
-  density: [number, number];
+  uv_size: [number, number];
   flip_x: boolean;
   flip_y: boolean;
   rotation: number;
@@ -127,7 +93,10 @@ export type UvCubeInput = {
   name: string;
   from: Vec3;
   to: Vec3;
-  faces: Record<string, { uv?: number[]; rotation?: number; texture?: unknown } | undefined>;
+  inflate?: number;
+  stretch?: Vec3;
+  meshScale?: Vec3;
+  faces: Record<string, { uv?: number[]; rotation?: number; texture?: unknown; enabled?: boolean } | undefined>;
 };
 
 function textureRef(value: unknown): string | null {
@@ -146,13 +115,24 @@ export function collectUvIslands(
   cubes: UvCubeInput[],
   textureWidth: number,
   textureHeight: number,
+  canvases: Map<string, { uvWidth: number; uvHeight: number }> = new Map(),
 ): UvIsland[] {
   const islands: UvIsland[] = [];
   for (const cube of cubes) {
-    const extent = cubeExtent(cube.from, cube.to);
+    const [w, h, d] = signedExtent(cube).map(Math.abs);
     for (const faceName of FACE_NAMES) {
       const face = cube.faces?.[faceName];
-      if (!face?.uv || face.uv.length < 4) continue;
+      if (
+        !face?.uv ||
+        face.uv.length !== 4 ||
+        !face.uv.every(Number.isFinite) ||
+        face.texture === null ||
+        face.enabled === false ||
+        Math.min(...faceFootprint({ w, h, d }, faceName)) < 1e-6
+      )
+        continue;
+      const texture = textureRef(face.texture);
+      const canvas = texture ? canvases.get(texture) : undefined;
       const uv = face.uv.slice(0, 4) as [number, number, number, number];
       const bounds: [number, number, number, number] = [
         Math.min(uv[0], uv[2]),
@@ -160,63 +140,90 @@ export function collectUvIslands(
         Math.max(uv[0], uv[2]),
         Math.max(uv[1], uv[3]),
       ];
-      const pixelSize: [number, number] = [
-        bounds[2] - bounds[0],
-        bounds[3] - bounds[1],
-      ];
-      const expected = faceFootprint(extent, faceName);
+      const uvSize: [number, number] = [bounds[2] - bounds[0], bounds[3] - bounds[1]];
       islands.push({
         cube: cube.name,
         cube_uuid: cube.uuid,
         face: faceName,
         uv,
         bounds,
-        pixel_size: pixelSize,
-        expected_size: expected,
-        density: [
-          pixelSize[0] / Math.max(1, expected[0]),
-          pixelSize[1] / Math.max(1, expected[1]),
-        ],
+        uv_size: uvSize,
         flip_x: uv[2] < uv[0],
         flip_y: uv[3] < uv[1],
         rotation: typeof face.rotation === "number" ? face.rotation : 0,
-        texture: textureRef(face.texture),
+        texture,
         out_of_bounds:
           bounds[0] < 0 ||
           bounds[1] < 0 ||
-          bounds[2] > textureWidth ||
-          bounds[3] > textureHeight,
+          bounds[2] > (canvas?.uvWidth ?? textureWidth) ||
+          bounds[3] > (canvas?.uvHeight ?? textureHeight),
       });
     }
   }
   return islands;
 }
 
-function islandsIntersect(a: UvIsland, b: UvIsland): boolean {
-  return (
-    Math.min(a.bounds[2], b.bounds[2]) - Math.max(a.bounds[0], b.bounds[0]) > 0 &&
-    Math.min(a.bounds[3], b.bounds[3]) - Math.max(a.bounds[1], b.bounds[1]) > 0
-  );
-}
-
-export function findUvOverlaps(
-  islands: UvIsland[],
-  allowed: Array<{ a: string; b: string }> = [],
-): Array<{ a: string; b: string; intentional: boolean }> {
-  const allowedSet = new Set(allowed.map((pair) => [pair.a, pair.b].sort().join("|")));
-  const out: Array<{ a: string; b: string; intentional: boolean }> = [];
-  for (let i = 0; i < islands.length; i += 1) {
-    for (let j = i + 1; j < islands.length; j += 1) {
-      if (!islandsIntersect(islands[i], islands[j])) continue;
-      const a = `${islands[i].cube}.${islands[i].face}`;
-      const b = `${islands[j].cube}.${islands[j].face}`;
-      out.push({ a, b, intentional: allowedSet.has([a, b].sort().join("|")) });
-    }
+/** Compare only assigned faces of the same texture. Collapse exact reuse
+ * before the sweep so that thousands of faces sharing one swatch stay cheap. */
+export function findUvOverlaps(islands: UvIsland[], maxResults = 500) {
+  type Region = { island: UvIsland; count: number };
+  const sheets = new Map<string, Map<string, Region>>();
+  const pairs: Array<{
+    kind: "shared" | "partial";
+    texture: string;
+    a: [string, FaceName];
+    b: [string, FaceName];
+    count?: number;
+  }> = [];
+  const ref = (i: UvIsland): [string, FaceName] => [i.cube_uuid, i.face];
+  const shared = new Map<Region, UvIsland>();
+  let partial = 0,
+    comparisons = 0;
+  const eps = 1e-5;
+  for (const island of islands) {
+    const texture = island.texture;
+    if (!texture || island.uv_size.some((x) => x <= eps)) continue;
+    if (!sheets.has(texture)) sheets.set(texture, new Map());
+    const groups = sheets.get(texture)!;
+    const key = island.bounds.join(",");
+    const group = groups.get(key);
+    if (group) {
+      group.count++;
+      if (group.count === 2) shared.set(group, island);
+    } else groups.set(key, { island, count: 1 });
   }
-  return out;
+  for (const [region, other] of shared) {
+    if (pairs.length >= maxResults) break;
+    pairs.push({
+      kind: "shared",
+      texture: region.island.texture!,
+      a: ref(region.island),
+      b: ref(other),
+      count: region.count,
+    });
+  }
+  scan: for (const [texture, groups] of sheets) {
+    const sorted = [...groups.values()].map((g) => g.island).sort((a, b) => a.bounds[0] - b.bounds[0]);
+    for (let i = 0; i < sorted.length; i++)
+      for (let j = i + 1; j < sorted.length && sorted[j].bounds[0] < sorted[i].bounds[2] - eps; j++) {
+        if (++comparisons > 500000) break scan;
+        const a = sorted[i],
+          b = sorted[j];
+        if (a.bounds[3] <= b.bounds[1] + eps || b.bounds[3] <= a.bounds[1] + eps) continue;
+        partial++;
+        if (pairs.length < maxResults) pairs.push({ kind: "partial", texture, a: ref(a), b: ref(b) });
+      }
+  }
+  return {
+    pairs,
+    shared: shared.size,
+    partial,
+    truncated: comparisons > 500000 || shared.size + partial > pairs.length,
+  };
 }
 
 export type PackInput = {
+  faces?: Partial<Record<FaceName, number>>;
   uuid: string;
   name: string;
   from: Vec3;
@@ -241,14 +248,8 @@ export type PackPlan =
 
 type Shelf = { x: number; y: number; rowH: number; maxX: number; maxY: number };
 
-function shelfPlace(
-  shelf: Shelf,
-  w: number,
-  h: number,
-  texW: number,
-  pad: number,
-): [number, number] {
-  if (shelf.x + w + pad > texW && shelf.x > 0) {
+function shelfPlace(shelf: Shelf, w: number, h: number, texW: number, pad: number): [number, number] {
+  if (shelf.x + w > texW && shelf.x > 0) {
     shelf.x = 0;
     shelf.y += shelf.rowH + pad;
     shelf.rowH = 0;
@@ -257,7 +258,7 @@ function shelfPlace(
   const y = shelf.y;
   shelf.x += w + pad;
   shelf.rowH = Math.max(shelf.rowH, h);
-  shelf.maxX = Math.max(shelf.maxX, shelf.x);
+  shelf.maxX = Math.max(shelf.maxX, x + w);
   shelf.maxY = Math.max(shelf.maxY, shelf.y + shelf.rowH);
   return [x, y];
 }
@@ -299,7 +300,9 @@ export function planUvPack(
   for (const cube of cubes) {
     const e = cubeExtent(cube.from, cube.to);
     for (const face of FACE_NAMES) {
-      const [fw, fh] = faceFootprint(e, face);
+      if (cube.faces && cube.faces[face] === undefined) continue;
+      let [fw, fh] = faceFootprint(e, face);
+      if ((cube.faces?.[face] ?? 0) % 180) [fw, fh] = [fh, fw];
       items.push({ cube, face, fw, fh });
     }
   }

@@ -1,6 +1,6 @@
 /**
  * HTTP 传输层集成测试 —— 起一个真的 net 服务器,用 fetch / 原始 socket 走完整 MCP JSON-RPC。
- *   pnpm --filter @anningui/blockbench-mcp test
+ *   pnpm --filter luzzi-blockbench-mcp test
  */
 import { test, expect, afterAll } from "vitest";
 import net from "node:net";
@@ -44,7 +44,6 @@ const server = api.startHttpServer({
   port: PORT,
   secret: TOKEN,
   autostart: true,
-  allowExecuteScript: false,
 });
 
 await new Promise((resolve) => setTimeout(resolve, 150));
@@ -63,7 +62,7 @@ test("GET /health is reachable and advertises the auth model", async () => {
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body.ok).toBe(true);
-  expect(body.server).toBe("blockbench-mcp-pro");
+  expect(body.server).toBe("luzzi-blockbench-mcp");
   expect(body.auth).toMatch(/Bearer/);
   expect(body.mcp).toBe(`http://127.0.0.1:${PORT}/mcp`);
 });
@@ -79,7 +78,10 @@ test("requests without the token are rejected", async () => {
 });
 
 test("requests with a wrong token are rejected", async () => {
-  const response = await post({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: "Bearer nope" });
+  const response = await post(
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    { Authorization: "Bearer nope" },
+  );
   expect(response.status).toBe(401);
 });
 
@@ -142,7 +144,7 @@ test("unknown routes 404 with a hint", async () => {
   expect((await response.json()).error).toMatch(/\/mcp/);
 });
 
-test("initialize returns the server identity, session id and instructions", async () => {
+test("initialize returns the server identity, session id without workflow prompts", async () => {
   const response = await post({
     jsonrpc: "2.0",
     id: 1,
@@ -152,22 +154,25 @@ test("initialize returns the server identity, session id and instructions", asyn
   expect(response.status).toBe(200);
   expect(response.headers.get("mcp-session-id")).toBeTruthy();
   const body = await response.json();
-  expect(body.result.serverInfo.name).toBe("blockbench-mcp-pro");
-  expect(Object.keys(body.result.capabilities).sort()).toEqual(["prompts", "resources", "tools"]);
-  expect(body.result.instructions).toMatch(/health|get_guide/);
+  expect(body.result.serverInfo.name).toBe("luzzi-blockbench-mcp");
+  expect(Object.keys(body.result.capabilities).sort()).toEqual(["resources", "tools"]);
+  expect(body.result).not.toHaveProperty("instructions");
 });
 
 test("tools/list exposes every catalogue entry with a JSON schema", async () => {
   const response = await post({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const body = await response.json();
   const tools = body.result.tools;
-  expect(tools.length >= 60, `tools ${tools.length}`).toBeTruthy();
-  const health = tools.find((tool) => tool.name === "health");
-  expect(health.inputSchema.type).toBe("object");
-  const grid = tools.find((tool) => tool.name === "paint_face_grid");
-  expect(grid.inputSchema.required.sort()).toEqual(["cube", "face", "palette", "rows"]);
-  const reject = tools.find((tool) => tool.name === "request_review");
-  expect(reject.inputSchema.required).toEqual(["question"]);
+  expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(api.handlers).sort());
+  expect(tools.map((t) => t.name)).toEqual(Object.keys(api.TOOL_SPECS));
+  const ops = tools.find((t) => t.name === "apply_operations");
+  expect(ops.inputSchema.required).toEqual(["operations"]);
+  expect(ops.inputSchema.properties.operations.items.anyOf[1].properties.from).toMatchObject({
+    type: "array",
+    minItems: 3,
+    maxItems: 3,
+    items: { type: "number" },
+  });
 });
 
 test("tools/call runs a tool end to end and returns an envelope", async () => {
@@ -191,7 +196,7 @@ test("tools/call surfaces tool errors as isError content, not a transport failur
     jsonrpc: "2.0",
     id: 4,
     method: "tools/call",
-    params: { name: "which_side", arguments: { element: "nope" } },
+    params: { name: "switch_project", arguments: { project_id: "nope" } },
   });
   expect(response.status).toBe(200);
   const body = await response.json();
@@ -204,7 +209,9 @@ test("tools/call surfaces tool errors as isError content, not a transport failur
 test("images come back as real MCP image content blocks", async () => {
   mock.reset();
   api.handlers.create_project({ format: "bedrock", texture_width: 64, texture_height: 64 });
-  await api.runTool("scaffold_biped", { texture_size: 64 });
+  await api.runTool("apply_operations", {
+    operations: [{ op: "create_cube", name: "panel", from: [0, 0, 0], to: [1, 1, 0] }],
+  });
   const response = await post({
     jsonrpc: "2.0",
     id: 5,
@@ -219,24 +226,11 @@ test("images come back as real MCP image content blocks", async () => {
   expect(body.result.content[0].text, "the giant base64 is replaced in the text payload").toMatch(/\[image:/);
 });
 
-test("resources and prompts are exposed", async () => {
-  const resources = await (await post({ jsonrpc: "2.0", id: 6, method: "resources/list" })).json();
-  expect(resources.result.resources.some((r) => r.uri === "blockbench-guide://modeling")).toBeTruthy();
-  const read = await (
-    await post({ jsonrpc: "2.0", id: 7, method: "resources/read", params: { uri: "blockbench-guide://animation" } })
-  ).json();
-  expect(read.result.contents[0].text).toMatch(/Animation/i);
-  const prompts = await (await post({ jsonrpc: "2.0", id: 8, method: "prompts/list" })).json();
-  expect(prompts.result.prompts.some((p) => p.name === "model_from_reference")).toBeTruthy();
-  const prompt = await (
-    await post({
-      jsonrpc: "2.0",
-      id: 9,
-      method: "prompts/get",
-      params: { name: "model_from_reference", arguments: { format: "java_block" } },
-    })
-  ).json();
-  expect(prompt.result.messages[0].content.text).toMatch(/java_block/);
+test("resources are technical and old prompts are no longer served", async () => {
+  const res = await (await post({ jsonrpc: "2.0", id: 6, method: "resources/list" })).json();
+  expect(res.result.resources.map((r) => r.name)).toEqual(["activity-log"]);
+  const prompts = await (await post({ jsonrpc: "2.0", id: 7, method: "prompts/list" })).json();
+  expect(prompts.result.prompts).toEqual([]);
 });
 
 test("unknown methods and bad JSON are reported as JSON-RPC errors", async () => {
@@ -268,9 +262,65 @@ test("GET /mcp explains that POST is required", async () => {
 
 test("the plugin-side server records activity for the status resource", async () => {
   const read = await (
-    await post({ jsonrpc: "2.0", id: 11, method: "resources/read", params: { uri: "blockbench-mcp://activity" } })
+    await post({
+      jsonrpc: "2.0",
+      id: 11,
+      method: "resources/read",
+      params: { uri: "luzzi-blockbench-mcp://activity" },
+    })
   ).json();
   const payload = JSON.parse(read.result.contents[0].text);
   expect(payload.activity.length > 0).toBeTruthy();
   expect(payload.activity.some((entry) => entry.tool === "health")).toBeTruthy();
+});
+
+test("read-only smoke script checks every advertised schema with explicit connection settings", async () => {
+  const { smoke } = await import("../../../scripts/live-smoke.mjs");
+  await expect(smoke({})).rejects.toThrow(/BBMCP_TOKEN/);
+  const result = await smoke({ BBMCP_TOKEN: TOKEN, BBMCP_URL: URL });
+  expect(result).toMatchObject({ server: "luzzi-blockbench-mcp", tools: 35 });
+});
+
+test("a multi-megabyte model and multibyte Unicode survive HTTP transfer", async () => {
+  mock.reset();
+  api.handlers.create_project({ format: "java_block" });
+  const original = Codecs.project.compile;
+  Codecs.project.parse = () => {
+    throw Error("Dry run must not import");
+  };
+  const source = "data:image/png;base64," + "A".repeat(3 * 1024 * 1024);
+  try {
+    Codecs.project.compile = () => ({ name: "热能量刃", textures: [{ source }] });
+    const res = await post({
+      jsonrpc: "2.0",
+      id: 20,
+      method: "tools/call",
+      params: { name: "get_model_json", arguments: {} },
+    });
+    const payload = JSON.parse((await res.json()).result.content[0].text);
+    expect(payload.result.model.name).toBe("热能量刃");
+    expect(payload.result.model.textures[0].source === source).toBe(true);
+    const dry = await post({
+      jsonrpc: "2.0",
+      id: 21,
+      method: "tools/call",
+      params: {
+        name: "apply_model_json",
+        arguments: {
+          codec: "project",
+          dry_run: true,
+          model: {
+            meta: { model_format: "java_block", format_version: "5.0" },
+            elements: [],
+            textures: [{ source, name: "贴图" }],
+          },
+        },
+      },
+    });
+    const envelope = JSON.parse((await dry.json()).result.content[0].text);
+    expect(envelope).toMatchObject({ ok: true, result: { dry_run: true, format: "java_block" } });
+  } finally {
+    Codecs.project.compile = original;
+    delete Codecs.project.parse;
+  }
 });

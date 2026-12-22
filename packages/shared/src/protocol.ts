@@ -9,13 +9,10 @@ export const PROTOCOL_VERSION_MCP = "2024-11-05";
 export const DEFAULTS = {
   /** 插件内 HTTP MCP 端口 (127.0.0.1 回环) */
   mcpPort: 39742,
-  /** 截图最长边默认值——保持上下文廉价 */
-  screenshotMaxEdge: 256,
-  screenshotMaxEdgeCap: 1024,
-  screenshotQuality: 70,
-  screenshotFormat: "jpeg" as const,
-  /** 默认纹理尺寸 */
-  textureSize: 64,
+  screenshotMaxEdge: 768,
+  screenshotMaxEdgeCap: 2048,
+  screenshotQuality: 90,
+  screenshotFormat: "png" as const,
 } as const;
 
 /** 结构化错误码 —— 网关按码给 LLM 可执行建议 */
@@ -47,32 +44,15 @@ export const errorPayloadSchema = z
 
 export type ErrorPayload = z.infer<typeof errorPayloadSchema>;
 
-export function makeError(
-  code: ErrorCode,
-  message: string,
-  details?: unknown,
-): ErrorPayload {
+export function makeError(code: ErrorCode, message: string, details?: unknown): ErrorPayload {
   return details === undefined ? { code, message } : { code, message, details };
 }
 
-export const PROJECT_FORMATS = [
-  "java_block",
-  "bedrock",
-  "bedrock_old",
-  "geckolib_model",
-] as const;
+export const PROJECT_FORMATS = ["java_block", "bedrock", "bedrock_old", "geckolib_model"] as const;
 export type ProjectFormat = (typeof PROJECT_FORMATS)[number];
 
 /** 截图视角 —— 模型自身坐标命名 (north/south 见协议说明) */
-export const VIEW_PRESETS = [
-  "north",
-  "south",
-  "east",
-  "west",
-  "up",
-  "down",
-  "iso",
-] as const;
+export const VIEW_PRESETS = ["north", "south", "east", "west", "up", "down", "iso"] as const;
 export type ViewPreset = (typeof VIEW_PRESETS)[number];
 
 export const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -83,10 +63,10 @@ export const CAPABILITY_IDS = [
   "geometry",
   "textures",
   "screenshots",
-  "animations",
-  "geckolib",
-  "filesystem",
-  "painter",
+  "project_tabs",
+  "texel_density",
+  "model_json",
+  "file_scope",
 ] as const;
 export type CapabilityId = (typeof CAPABILITY_IDS)[number];
 export const capabilitiesSchema = z.array(z.enum(CAPABILITY_IDS));

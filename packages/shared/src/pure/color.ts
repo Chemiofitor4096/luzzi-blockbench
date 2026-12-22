@@ -43,7 +43,7 @@ export function parseColor(input: string): [number, number, number, number] | nu
       rgb[4] === undefined ? 255 : clamp8(Number(rgb[4]) * 255),
     ];
   }
-  const named = NAMED[s];
+  const named = Object.hasOwn(NAMED, s) ? NAMED[s] : undefined;
   if (named) return parseColor(named);
   return null;
 }
@@ -55,12 +55,7 @@ export function toHex(rgba: [number, number, number, number]): string {
 /** RGB 乘以系数,返回 #rrggbb */
 export function shadeHex(color: string, factor: number): string {
   const rgba = parseColor(color) ?? [154, 154, 154, 255];
-  return toHex([
-    clamp8(rgba[0] * factor),
-    clamp8(rgba[1] * factor),
-    clamp8(rgba[2] * factor),
-    rgba[3],
-  ]);
+  return toHex([clamp8(rgba[0] * factor), clamp8(rgba[1] * factor), clamp8(rgba[2] * factor), rgba[3]]);
 }
 
 /** 按名称规则匹配区域颜色 (正则,忽略大小写) */

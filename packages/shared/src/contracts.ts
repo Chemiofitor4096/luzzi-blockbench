@@ -1,120 +1,113 @@
-/** 工具参数契约 (zod) —— 插件与网关共用,双端校验 */
 import { z } from "zod";
-import { VIEW_PRESETS } from "./protocol.js";
 
-const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
-const vec2Schema = z.tuple([z.number(), z.number()]);
+export const number = z.number().finite();
+export const size = number.int().min(1).max(8192);
+export const name = z.string().min(1);
+export const vec2 = z.tuple([number, number]);
+export const vec3 = z.tuple([number, number, number]);
+export const rect = z.tuple([number, number, number, number]);
+export const face = z.enum(["north", "south", "east", "west", "up", "down"]);
+export const faceRef = z.object({ cube: name, face }).strict();
+const bool = z.boolean().optional();
+const turn = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
+export const surface = z
+  .object({
+    uv: rect.optional(),
+    rotation: turn.optional(),
+    texture: z.union([name, z.literal(false), z.null()]).optional(),
+    cullface: z.union([face, z.literal("")]).optional(),
+    tint: number.int().optional(),
+    material_name: z.string().optional(),
+    enabled: bool,
+  })
+  .strict();
+const node = {
+  parent: name.optional(),
+  origin: vec3.optional(),
+  rotation: vec3.optional(),
+  visibility: bool,
+  export: bool,
+  color: number.int().nonnegative().optional(),
+};
+const cube = {
+  stretch: vec3.optional(),
+  inflate: number.optional(),
+  box_uv: bool,
+  uv_offset: vec2.optional(),
+  mirror_uv: bool,
+  autouv: number.int().min(0).max(2).optional(),
+  shade: bool,
+  rescale: bool,
+  texture: z.union([name, z.literal(false), z.null()]).optional(),
+  faces: z
+    .object({
+      north: surface.optional(),
+      south: surface.optional(),
+      east: surface.optional(),
+      west: surface.optional(),
+      up: surface.optional(),
+      down: surface.optional(),
+    })
+    .strict()
+    .optional(),
+};
+export const operation = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("create_group"), id: name.optional(), name, ...node }).strict(),
+  z
+    .object({ op: z.literal("create_cube"), id: name.optional(), name, ...node, ...cube, from: vec3, to: vec3 })
+    .strict(),
+  z
+    .object({
+      op: z.literal("update"),
+      ref: name,
+      name: name.optional(),
+      ...node,
+      ...cube,
+      from: vec3.optional(),
+      to: vec3.optional(),
+    })
+    .strict(),
+  z.object({ op: z.literal("set_face"), ref: name, face, ...surface.shape }).strict(),
+  z.object({ op: z.literal("delete"), ref: name }).strict(),
+]);
+export type Operation = z.infer<typeof operation>;
 
-/** 面局部绘制操作 (eyes/nose 等,坐标相对该面,自动处理翻转/旋转) */
+const color = name.nullable();
+const xy = { x: number.int(), y: number.int() };
 export const paintOpSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("fill"), color: z.string() }),
-  z.object({
-    type: z.literal("rect"),
-    x: z.number(),
-    y: z.number(),
-    width: z.number(),
-    height: z.number(),
-    color: z.string(),
-  }),
-  z.object({
-    type: z.literal("ellipse"),
-    x: z.number(),
-    y: z.number(),
-    width: z.number(),
-    height: z.number(),
-    color: z.string(),
-  }),
-  z.object({
-    type: z.literal("line"),
-    x: z.number(),
-    y: z.number(),
-    x2: z.number(),
-    y2: z.number(),
-    width: z.number().optional(),
-    color: z.string(),
-  }),
+  z.object({ type: z.literal("fill"), color }).strict(),
+  z.object({ type: z.literal("rect"), ...xy, width: size, height: size, color }).strict(),
+  z.object({ type: z.literal("ellipse"), ...xy, width: size, height: size, color }).strict(),
+  z
+    .object({
+      type: z.literal("line"),
+      ...xy,
+      x2: number.int(),
+      y2: number.int(),
+      width: size.optional(),
+      color,
+    })
+    .strict(),
+  z.object({ type: z.literal("pixels"), pixels: z.array(z.object({ ...xy, color }).strict()).min(1) }).strict(),
+  z.object({ type: z.literal("grid"), rows: z.array(name).min(1), palette: z.record(color) }).strict(),
+  z
+    .object({ type: z.literal("replace"), from: name, to: color, tolerance: number.min(0).max(255).optional() })
+    .strict(),
+  z
+    .object({
+      type: z.literal("flood"),
+      ...xy,
+      color,
+      tolerance: number.min(0).max(255).optional(),
+      diagonal: bool,
+    })
+    .strict(),
+  z.object({ type: z.literal("copy"), source: faceRef, flip_x: bool, flip_y: bool }).strict(),
+  z
+    .object({
+      type: z.literal("transform"),
+      operation: z.enum(["flip_x", "flip_y", "rotate_90", "rotate_180", "rotate_270"]),
+    })
+    .strict(),
 ]);
 export type PaintOp = z.infer<typeof paintOpSchema>;
-
-export const faceFeatureSchema = z.object({
-  cube: z.string(),
-  face: z.enum(["north", "south", "east", "west", "up", "down"]),
-  ops: z.array(paintOpSchema),
-});
-export type FaceFeature = z.infer<typeof faceFeatureSchema>;
-
-export const facePaintParamsSchema = z.object({
-  texture: z.string().optional(),
-  faces: z.array(faceFeatureSchema),
-});
-
-export const paintGridParamsSchema = z.object({
-  texture: z.string().optional(),
-  cube: z.string(),
-  face: z.enum(["north", "south", "east", "west", "up", "down"]),
-  rows: z.array(z.string()),
-  palette: z.record(z.string(), z.string()),
-  expected_revision: z.string().optional(),
-});
-
-export const transformElementsParamsSchema = z.object({
-  refs: z.array(z.string()),
-  translate: vec3Schema.optional(),
-  scale: vec3Schema.optional(),
-  pivot: vec3Schema.optional(),
-  rotate: vec3Schema.optional(),
-  uv_policy: z.enum(["preserve", "auto"]).optional(),
-});
-
-/** 程序化体素化: 字符矩阵 → 几何 */
-export const voxelizeMatrixParamsSchema = z.object({
-  matrix: z.array(z.string().min(1)),
-  palette: z
-    .record(
-      z.string().length(1),
-      z.object({
-        name: z.string().optional(),
-        depth: z.number().optional(),
-        offset_z: z.number().optional(),
-        inflate: z.number().optional(),
-      }),
-    )
-    .optional(),
-  pixel_size: z.number().positive().optional(),
-  plane: z.enum(["xy", "xz", "yz"]).optional(),
-  origin: vec3Schema.optional(),
-  parent: z.string().optional(),
-  merge_adjacent: z.boolean().optional(),
-  max_cubes: z.number().int().positive().optional(),
-  z_fight_guard: z.boolean().optional(),
-});
-
-export const checkModelParamsSchema = z.object({
-  allow_overlaps: z
-    .array(z.object({ a: z.string(), b: z.string() }))
-    .optional(),
-});
-
-export const captureViewsParamsSchema = z.object({
-  views: z.array(z.enum(VIEW_PRESETS)).optional(),
-  max_edge: z.number().int().positive().optional(),
-  format: z.enum(["png", "jpeg"]).optional(),
-  quality: z.number().min(10).max(100).optional(),
-});
-
-export const getTextureParamsSchema = z.object({
-  texture: z.string().optional(),
-  max_edge: z.number().int().positive().optional(),
-});
-
-export const exportParamsSchema = z.object({
-  path: z.string(),
-  overwrite: z.boolean().optional(),
-  codec: z.string().optional(),
-  format: z.string().optional(),
-  options: z.record(z.unknown()).optional(),
-});
-
-export type VoxelizeMatrixParams = z.infer<typeof voxelizeMatrixParamsSchema>;
-export type CaptureViewsParams = z.infer<typeof captureViewsParamsSchema>;
-export type FaceFeatureParams = z.infer<typeof facePaintParamsSchema>;

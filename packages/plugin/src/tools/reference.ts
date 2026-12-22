@@ -34,11 +34,7 @@ function pick(reference?: string): ReferenceImage | undefined {
 }
 
 /** 用归一化掩码画出 [参考 | 模型 | 叠加] 对比图 */
-function compositeDataUrl(
-  referenceMask: Uint8Array,
-  modelMask: Uint8Array,
-  size: number,
-): string {
+function compositeDataUrl(referenceMask: Uint8Array, modelMask: Uint8Array, size: number): string {
   const scale = 4;
   const canvas = document.createElement("canvas");
   canvas.width = size * scale * 3 + 16;
@@ -67,7 +63,7 @@ function compositeDataUrl(
   return canvas.toDataURL("image/png");
 }
 
-export const referenceTools: Record<string, ToolHandler> = {
+const actions: Record<string, ToolHandler> = {
   load_reference: async (args: { path?: string; data_url?: string; name?: string }) => {
     let dataUrl = args?.data_url;
     let source = "data_url";
@@ -81,6 +77,8 @@ export const referenceTools: Record<string, ToolHandler> = {
         "E_INVALID_PARAM",
         "Pass either path (inside the approved directory) or data_url ('data:image/png;base64,...').",
       );
+    if (!/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl))
+      throw new CommandError("E_INVALID_PARAM", "Expected embedded PNG, JPEG or WebP.");
     const size = await decode(dataUrl);
     session.referenceSeq += 1;
     const reference: ReferenceImage = {
@@ -100,7 +98,6 @@ export const referenceTools: Record<string, ToolHandler> = {
       width: reference.width,
       height: reference.height,
       source,
-      note: "Call compare_reference every modeling pass until match_percent >= 85.",
     };
   },
 
@@ -119,8 +116,7 @@ export const referenceTools: Record<string, ToolHandler> = {
   get_reference: (args: { name?: string; id?: string }) => {
     const wanted = args?.id ?? args?.name;
     const list = wanted ? [pick(wanted)].filter(Boolean) : session.references;
-    if (!list.length)
-      throw new CommandError("E_NOT_FOUND", "No reference image loaded. Use load_reference or call list_references.");
+    if (!list.length) throw new CommandError("E_NOT_FOUND", "Reference not found.");
     return {
       count: list.length,
       references: (list as ReferenceImage[]).map((reference) => ({
@@ -130,7 +126,6 @@ export const referenceTools: Record<string, ToolHandler> = {
         height: reference.height,
         data_url: reference.data_url,
       })),
-      note: "Actually LOOK at these before building, and re-look during the build.",
     };
   },
 
@@ -149,11 +144,7 @@ export const referenceTools: Record<string, ToolHandler> = {
   }) => {
     requireProject();
     const reference = pick(args?.reference);
-    if (!reference)
-      throw new CommandError(
-        "E_NOT_FOUND",
-        "No reference loaded — ask the user to drop one in, or call load_reference with a path/data_url.",
-      );
+    if (!reference) throw new CommandError("E_NOT_FOUND", "Reference not found.");
     const view = args?.view ?? "north";
     const captured = await captureView(view, 512);
     const modelSilhouette = await silhouetteOf(captured.dataUrl, args?.alpha_threshold);
@@ -167,11 +158,17 @@ export const referenceTools: Record<string, ToolHandler> = {
       view,
       reference_size: [reference.width, reference.height],
       composite_data_url: composite,
-      composite_legend: "left = reference, middle = your model, right = overlay (white match, red missing mass, blue extra mass)",
-      note:
-        summary.match_percent >= 85
-          ? "Silhouette match is good. Keep going with detail and texture."
-          : "Iterate: act on the advice, then compare again. Do not declare a match by eye.",
+      composite_legend:
+        "left = reference, middle = your model, right = overlay (white match, red missing mass, blue extra mass)",
     };
+  },
+};
+
+export const referenceTools: Record<string, ToolHandler> = {
+  reference_images: (args) => {
+    const key = ["list", "clear"].includes(args.action)
+      ? args.action + "_references"
+      : args.action + "_reference";
+    return actions[key]({ ...args, reference: args.id ?? args.name });
   },
 };

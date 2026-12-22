@@ -98,13 +98,13 @@ test("stdio gateway forwards the full MCP handshake and tool calls", async () =>
     });
     const init = await gateway.next();
     expect(init.id).toBe(1);
-    expect(init.result.serverInfo.name).toBe("blockbench-mcp-pro");
+    expect(init.result.serverInfo.name).toBe("luzzi-blockbench-mcp");
 
     gateway.send({ jsonrpc: "2.0", method: "notifications/initialized" });
     gateway.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const list = await gateway.next();
     expect(list.id).toBe(2);
-    expect(list.result.tools.length >= 60).toBeTruthy();
+    expect(list.result.tools.length === 35).toBeTruthy();
 
     gateway.send({
       jsonrpc: "2.0",
@@ -121,7 +121,10 @@ test("stdio gateway forwards the full MCP handshake and tool calls", async () =>
       jsonrpc: "2.0",
       id: 4,
       method: "tools/call",
-      params: { name: "create_project", arguments: { format: "bedrock", texture_width: 64, texture_height: 64 } },
+      params: {
+        name: "create_project",
+        arguments: { format: "bedrock", texture_width: 64, texture_height: 64 },
+      },
     });
     const created = await gateway.next();
     const createdPayload = JSON.parse(created.result.content[0].text);
@@ -132,22 +135,35 @@ test("stdio gateway forwards the full MCP handshake and tool calls", async () =>
       jsonrpc: "2.0",
       id: 5,
       method: "tools/call",
-      params: { name: "scaffold_biped", arguments: { texture_size: 64 } },
+      params: {
+        name: "apply_operations",
+        arguments: { operations: [{ op: "create_cube", name: "panel", from: [0, 0, 0], to: [1, 1, 0] }] },
+      },
     });
-    const scaffold = await gateway.next();
-    const scaffoldPayload = JSON.parse(scaffold.result.content[0].text);
-    expect(scaffoldPayload.ok).toBe(true);
-    expect(scaffoldPayload.result.created.length >= 13).toBeTruthy();
+    const batch = await gateway.next();
+    const batchPayload = JSON.parse(batch.result.content[0].text);
+    expect(batchPayload.ok).toBe(true);
+    expect(batchPayload.result.created.length === 1).toBeTruthy();
 
-    gateway.send({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "check_model", arguments: {} } });
+    gateway.send({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: { name: "check_model", arguments: {} },
+    });
     const check = await gateway.next();
     const checkPayload = JSON.parse(check.result.content[0].text);
     expect(checkPayload.ok).toBe(true);
     expect(checkPayload.result.summary.errors, JSON.stringify(checkPayload.result.findings)).toBe(0);
 
-    gateway.send({ jsonrpc: "2.0", id: 7, method: "resources/read", params: { uri: "blockbench-guide://modeling" } });
+    gateway.send({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "resources/read",
+      params: { uri: "luzzi-blockbench-mcp://activity" },
+    });
     const resource = await gateway.next();
-    expect(resource.result.contents[0].text).toMatch(/Modeling/i);
+    expect(resource.result.contents[0].text).toMatch(/apply_operations/);
   } finally {
     gateway.stop();
   }
@@ -169,7 +185,12 @@ test("a bad token becomes a clean JSON-RPC error", async () => {
 
 test("an unreachable plugin produces an actionable error, not a hang", async () => {
   const child = spawn(process.execPath, [gatewayPath], {
-    env: { ...process.env, BBMCP_URL: "http://127.0.0.1:46999/mcp", BBMCP_TOKEN: "x", BBMCP_TIMEOUT_MS: "3000" },
+    env: {
+      ...process.env,
+      BBMCP_URL: "http://127.0.0.1:46999/mcp",
+      BBMCP_TOKEN: "x",
+      BBMCP_TIMEOUT_MS: "3000",
+    },
     stdio: ["pipe", "pipe", "pipe"],
   });
   const response = await new Promise((resolve, reject) => {

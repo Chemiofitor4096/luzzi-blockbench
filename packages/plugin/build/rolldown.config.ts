@@ -1,10 +1,16 @@
 import { defineConfig, type Plugin, type RolldownOptions } from "rolldown";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 // 本文件在 packages/plugin/build/,所以包根是上一级
 const pkgRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(pkgRoot, "..", "..");
+const licenseBanner =
+  "/*!\n" +
+  ["LICENSE", "node_modules/zod/LICENSE"]
+    .map((file) => readFileSync(path.join(pkgRoot, file), "utf8").replaceAll("\r\n", "\n").trim())
+    .join("\n\nZod\n") +
+  "\n*/";
 const out = (file: string) => path.join(pkgRoot, "dist", file);
 
 /**
@@ -34,9 +40,10 @@ export default defineConfig([
     input: path.join(pkgRoot, "src", "main.ts"),
     platform: "neutral",
     output: {
-      file: out("blockbench_mcp.js"),
+      file: out("luzzi_blockbench_mcp.js"),
       format: "iife",
-      name: "BlockbenchMCP",
+      name: "LuzziBlockbenchMCP",
+      banner: licenseBanner,
       comments: false,
     },
   },
@@ -49,6 +56,13 @@ export default defineConfig([
     output: { file: out("testing.mjs"), format: "esm", comments: false },
   },
 
+  // Browser-only integration harness, never shipped or added to the MCP server.
+  {
+    ...base,
+    input: path.join(pkgRoot, "src", "testing.ts"),
+    platform: "neutral",
+    output: { file: out("testing.browser.js"), format: "iife", name: "LuzziTest", comments: false },
+  },
   // 3) stdio 网关:从 gateway/index.mjs 打到包里(shebang 由源文件保留)
   {
     input: path.join(repoRoot, "gateway", "index.mjs"),

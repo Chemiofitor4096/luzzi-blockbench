@@ -7,7 +7,7 @@
  *   4. 拒绝非回环 Host 头(DNS rebinding)
  *   5. POST 必须是 application/json,体积上限 8MB
  */
-import { PROTOCOL_NAME} from "@bbmcp/shared";
+import { PROTOCOL_NAME } from "@bbmcp/shared";
 import { PLUGIN_VERSION } from "./version.js";
 import { requireNodeModule, toast } from "./host.js";
 import { handleMcp } from "./rpc.js";
@@ -19,6 +19,7 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 type NetSocket = {
   on: (event: string, cb: (...args: any[]) => void) => void;
   write: (data: string) => void;
+  end?: (data?: string) => void;
   destroy: () => void;
   setTimeout: (ms: number, cb: () => void) => void;
 };
@@ -32,20 +33,24 @@ export type ServerHandle = {
 
 function statusText(status: number): string {
   return (
-    {
-      200: "OK",
-      202: "Accepted",
-      204: "No Content",
-      400: "Bad Request",
-      401: "Unauthorized",
-      403: "Forbidden",
-      404: "Not Found",
-      405: "Method Not Allowed",
-      413: "Payload Too Large",
-      415: "Unsupported Media Type",
-      500: "Internal Server Error",
-    } as Record<number, string>
-  )[status] ?? "Error";
+    (
+      {
+        200: "OK",
+        202: "Accepted",
+        204: "No Content",
+        400: "Bad Request",
+        401: "Unauthorized",
+        403: "Forbidden",
+        404: "Not Found",
+        405: "Method Not Allowed",
+        411: "Length Required",
+        503: "Service Unavailable",
+        413: "Payload Too Large",
+        415: "Unsupported Media Type",
+        500: "Internal Server Error",
+      } as Record<number, string>
+    )[status] ?? "Error"
+  );
 }
 
 const BUSY_TIMEOUT_MS = 120_000;
@@ -69,14 +74,12 @@ function respond(
   } else {
     headers.push("Content-Length: 0");
   }
-  try {
-    socket.write(`${headers.join("\r\n")}\r\n\r\n${payload}`);
-  } finally {
-    try {
-      socket.destroy();
-    } catch {
-      /* ignore */
-    }
+  const response = headers.join("\r\n") + "\r\n\r\n" + payload;
+  // Let Node flush large JSON and PNG responses before the TCP connection closes.
+  if (socket.end) socket.end(response);
+  else {
+    socket.write(response);
+    socket.destroy();
   }
 }
 
@@ -89,9 +92,7 @@ function authorized(headers: Record<string, string>, secret: string): boolean {
 export function startHttpServer(config: RuntimeConfig): ServerHandle {
   const net = requireNodeModule<any>("net");
   if (!net?.createServer)
-    throw new Error(
-      "Network access (net module) was denied. Allow it for this plugin, then Start MCP Server.",
-    );
+    throw new Error("Network access (net module) was denied. Allow it for this plugin, then Start MCP Server.");
 
   let listening = false;
   let requests = 0;
@@ -121,10 +122,16 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
     const route = path.split("?")[0];
 
     if (headers.origin !== undefined) {
-      respond(socket, 403, JSON.stringify({ error: "Browser requests are not accepted (Origin header present)." }));
+      respond(
+        socket,
+        403,
+        JSON.stringify({ error: "Browser requests are not accepted (Origin header present)." }),
+      );
       return;
     }
-    const host = String(headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+    const host = String(headers.host ?? "")
+      .toLowerCase()
+      .replace(/:\d+$/, "");
     if (host && !LOOPBACK_HOSTS.has(host)) {
       respond(socket, 403, JSON.stringify({ error: "Host must be 127.0.0.1 or localhost." }));
       return;
@@ -184,7 +191,11 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
     try {
       parsed = JSON.parse(body || "{}");
     } catch {
-      respond(socket, 400, JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }));
+      respond(
+        socket,
+        400,
+        JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }),
+      );
       return;
     }
     try {
@@ -211,25 +222,35 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
     let method = "GET";
     let path = "/";
     let contentLength = 0;
-    let tooLarge = false;
+    let received = 0,
+      complete = false;
     const headers: Record<string, string> = {};
 
     socket.on("data", (chunk: any) => {
-      const bytes: Uint8Array =
-        chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
-      const merged = new Uint8Array(buffer.length + bytes.length);
-      merged.set(buffer, 0);
-      merged.set(bytes, buffer.length);
-      buffer = merged;
-      if (buffer.length > MAX_BODY) {
-        tooLarge = true;
-        respond(socket, 413, JSON.stringify({ error: "Request body over 8MB." }));
-        return;
+      if (complete) return;
+      const bytes: Uint8Array = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
+      if (received + bytes.length > MAX_BODY + 8192) {
+        complete = true;
+        return respond(socket, 413, JSON.stringify({ error: "Request body over 8 MiB." }));
       }
+      // Avoid copying the entire body for every incoming TCP packet.
+      if (buffer.byteLength < received + bytes.length) {
+        const next = new Uint8Array(
+          Math.min(MAX_BODY + 8192, Math.max(received + bytes.length, buffer.length * 2, 8192)),
+        );
+        next.set(buffer);
+        buffer = next;
+      }
+      buffer.set(bytes, received);
+      received += bytes.length;
       if (headerEnd === -1) {
-        const text = new TextDecoder().decode(buffer.subarray(0, Math.min(buffer.length, 8192)));
+        const text = new TextDecoder().decode(buffer.subarray(0, Math.min(received, 8192)));
         const index = text.indexOf("\r\n\r\n");
-        if (index === -1) return;
+        if (index === -1) {
+          if (received < 8192) return;
+          complete = true;
+          return respond(socket, 400, JSON.stringify({ error: "Headers too large." }));
+        }
         // 头长度按字节算,并加上 "\r\n\r\n" 这 4 个字节
         headerEnd = new TextEncoder().encode(text.slice(0, index)).length + 4;
         const lines = text.slice(0, index).split("\r\n");
@@ -246,7 +267,10 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
           if (key === "content-length") contentLength = Number(value) || 0;
         }
       }
-      if (tooLarge || headerEnd === -1) return;
+      if (!Number.isSafeInteger(contentLength) || contentLength < 0 || contentLength > MAX_BODY) {
+        complete = true;
+        return respond(socket, 413, JSON.stringify({ error: "Invalid body length or over 8 MiB." }));
+      }
       // 只支持 Content-Length(绝大多数 MCP 客户端都发它);chunked 直接给出明确原因,
       // 否则客户端只会看到一个莫名的 JSON parse error
       if (/chunked/i.test(headers["transfer-encoding"] ?? "")) {
@@ -254,17 +278,15 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
           socket,
           411,
           JSON.stringify({
-            error:
-              "Chunked request bodies are not supported. Send Content-Length with the JSON body.",
+            error: "Chunked request bodies are not supported. Send Content-Length with the JSON body.",
           }),
         );
         return;
       }
-      if (buffer.length < headerEnd + contentLength) {
-        socket.setTimeout(120_000, () => socket.destroy());
-        return;
-      }
+      if (received < headerEnd + contentLength) return;
+      complete = true;
       const body = new TextDecoder().decode(buffer.subarray(headerEnd, headerEnd + contentLength));
+      buffer = new Uint8Array(0);
       // Blockbench 的插件跑在渲染进程里:模态框(权限询问/文件对话框/未保存提示)会阻塞它,
       // 这时请求会永远挂住。给一个兜底,把原因直接告诉客户端。
       const busyTimer = setTimeout(() => {
@@ -303,7 +325,7 @@ export function startHttpServer(config: RuntimeConfig): ServerHandle {
 
   server.listen(config.port, "127.0.0.1", () => {
     listening = true;
-    toast(`Blockbench MCP ready → http://127.0.0.1:${config.port}/mcp`, 4000);
+    toast(`Luzzi Blockbench MCP ready → http://127.0.0.1:${config.port}/mcp`, 4000);
   });
 
   return handle;

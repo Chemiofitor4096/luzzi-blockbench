@@ -1,103 +1,13 @@
-# @anningui/blockbench-mcp
+# luzzi-blockbench-mcp
 
-Blockbench 的 **MCP 服务器 + 插件**:95 个工具,建模 / 程序化细节 / UV 与贴图 / 动画 / 质量门 / 人审 / 参考图比对。
-插件内进程 HTTP MCP(不需要额外 Node 进程)+ stdio 网关(给只支持 stdio 的客户端)。
+Blockbench 桌面插件和可选 stdio 网关。安装包包含独立的 `dist/luzzi_blockbench_mcp.js`、`dist/gateway.mjs` 和 CLI。插件在 Blockbench 内运行，网关需要 Node.js 18+。
 
-- 宿主:Blockbench Desktop ≥ 5.1.0
-- 传输:MCP 2024-11-05(Streamable HTTP / JSON),附 stdio 转发网关
-- 依赖:**零运行时依赖**(zod / shared 已打进产物)
-- 许可:MIT
+1. 在已安装这个包的环境中执行 `luzzi-blockbench-mcp --plugin-path` 获取插件绝对路径。
+2. 停用占用同一端口的旧版 MCP，在 Blockbench 插件管理器中从文件加载该 JS，按需允许网络权限。
+3. 从工具菜单 **Luzzi MCP Server Status / Token** 获取地址和本机访问令牌。HTTP 客户端连接 `http://127.0.0.1:39742/mcp`，使用 Bearer 认证。stdio 客户端运行 `luzzi-blockbench-mcp`，由环境变量 `BBMCP_TOKEN` 提供令牌，`BBMCP_URL` 可覆盖默认地址。
 
-## 1. 拿到插件文件
+`--http-url` 输出连接地址，`--help` 显示用法。使用 `health` 和 `list_projects` 确认连接与目标工程。完整的 35 个工具和字段由 `tools/list` 提供，主要包含工程 JSON、批量编辑、纹理像素操作、纹素密度分析、可配置检查和原生截图。
 
-```bash
-npx -y @anningui/blockbench-mcp --plugin-path
-# → /path/to/node_modules/@anningui/blockbench-mcp/dist/blockbench_mcp.js
-```
+项目文件读写需要用户在编辑器内授权目录。现有文件默认不会被覆盖。请勿公开本机令牌。
 
-或直接从 URL 加载(无需本地安装):
-
-```bash
-npx -y @anningui/blockbench-mcp --cdn-url
-# → https://cdn.jsdelivr.net/npm/@anningui/blockbench-mcp/dist/blockbench_mcp.js
-```
-
-## 2. 在 Blockbench 里加载
-
-1. 打开 **桌面版** Blockbench → `File ▸ Plugins ▸ Load Plugin from File`(或 `Load Plugin from URL`)
-2. 弹网络权限时选 **Always allow for this plugin**(要监听 `net`)
-3. 右下角出现 `Blockbench MCP ready → http://127.0.0.1:39742/mcp`
-4. 菜单:`Tools ▸ Start / Stop MCP Server`、`Tools ▸ MCP Server Status / Token`
-
-## 3. 令牌
-
-`Settings ▸ General ▸ MCP Access Token` —— **首次加载随机生成**,或点 `Tools ▸ MCP Server Status / Token` 一次看全。
-
-## 4. 接入客户端
-
-**HTTP 直连**(推荐):
-
-```jsonc
-{
-  "mcpServers": {
-    "blockbench": {
-      "type": "http",
-      "url": "http://127.0.0.1:39742/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
-
-**stdio**(Claude Desktop / pi 等):
-
-```jsonc
-{
-  "mcpServers": {
-    "blockbench": {
-      "command": "npx",
-      "args": ["-y", "@anningui/blockbench-mcp"],
-      "env": {
-        "BBMCP_URL": "http://127.0.0.1:39742/mcp",
-        "BBMCP_TOKEN": "<token>"
-      }
-    }
-  }
-}
-```
-
-## CLI
-
-```
-blockbench-mcp                 启动 stdio 网关(默认行为)
-blockbench-mcp --plugin-path   打印插件文件绝对路径
-blockbench-mcp --http-url      打印 HTTP MCP 地址
-blockbench-mcp --cdn-url       打印 jsDelivr 插件地址
-blockbench-mcp --help
-```
-
-环境变量:`BBMCP_URL`、`BBMCP_TOKEN`、`BBMCP_TIMEOUT_MS`、`BBMCP_QUIET=1`
-
-## 先读指南,再动手
-
-任何建模任务的第一批调用:
-
-```
-health → get_project_summary → get_guide { topic: "modeling" }
-```
-
-工具分组:状态与发现、方向(左右)、工程与文件、几何、程序化生成器、UV、纹理、动画、质量门、
-渲染/视角、参考图匹配、人审门、通用覆盖(action/settings)、历史与逃生舱。
-
-## 安全
-
-- 只绑定 `127.0.0.1`
-- 强制 `Authorization: Bearer <随机令牌>`
-- 带 `Origin` 的请求一律拒绝(浏览器 drive-by);非回环 `Host` 一律拒绝(DNS rebinding)
-- 文件读写只在 `propose_scoped_directory` 用户批准过的目录内
-- `execute_script` 默认关闭,需在设置里显式打开
-
-## 完整文档
-
-安装细节、95 个工具清单、与其它五个 Blockbench MCP 项目的区别表、开发与验证方式:
-**https://github.com/AnNingUI/blockbench-mcp-pro**
+MIT 许可。原项目 Blockbench MCP Pro 的版权声明保留在 LICENSE。插件文件包含 Zod 的许可声明。
