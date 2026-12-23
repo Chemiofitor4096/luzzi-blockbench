@@ -1,14 +1,46 @@
-# luzzi-blockbench-mcp
+# Luzzi Blockbench MCP
 
-在 Blockbench 桌面版内运行的本地 MCP。它读写真实的工程、Cube、UV 与像素，返回测量数据和原生截图。配套的 `mc-pixel-modeling` Skill 负责设计判断、构造案例和视觉复核。没有强制建模步骤、复杂度评分、审查卡片或脚本执行入口。
+让 AI 在 Blockbench 桌面版里直接编辑模型、逐像素绘制贴图，并用原生视口检查结果。**35 个工具**覆盖工程、几何、纹素分析、UV、贴图、预览和撤销。可选的 [Minecraft 像素建模 Skill](skills/README.md) 提供造型与材质案例。
 
-**[直接加载插件](release/luzzi_blockbench_mcp.js)** · [下载 ZIP](release/luzzi-blockbench-mcp-2.0.0.zip) · [安装与迁移连接](release/INSTALL.md) · [35 个工具](docs/tools.md) · [调用示例](docs/examples.md) · [手动试用与实测截图](docs/validation.md)
+[下载桌面 ZIP](release/luzzi-blockbench-mcp-2.0.0.zip) · [单文件插件](release/luzzi_blockbench_mcp.js) · [安装指南](release/INSTALL.md) · [工具表](docs/tools.md) · [调用示例](docs/examples.md) · [开发与发布](docs/publishing.md)
 
-## 开始使用
+<p align="center">
+  <img src="examples/elderbloom/previews/preview-III.png" alt="古藤弩第三版，反曲木臂上缠着藤蔓，箭头使用冷色高光" width="580">
+</p>
 
-1. 在 Blockbench 插件管理器停用旧版 **Blockbench MCP**，从文件加载 `release/luzzi_blockbench_mcp.js`，保留文件名。
-2. 在工具菜单的 **Luzzi MCP Server Status / Token** 查看端口和本机令牌。默认地址为 `http://127.0.0.1:39742/mcp`。只使用 stdio 时，运行 `node release/gateway.mjs` 并为进程设置 `BBMCP_TOKEN`。
-3. 在 MCP 客户端刷新连接。调用 `health` 确认 `server` 是 `luzzi-blockbench-mcp` 且 `tool_count` 是 35。调用 `list_projects` 确认活动工程。写入时可附上 `project_id`，防止编辑期间切错标签页。
+## 三轮做出一把古藤弩
+
+> 帮我生成一个简约风的弩，视觉上要有藤蔓和古木。
+
+在一次全新会话中，用户用上面这句话定形，第二轮要求丰富结构并处理深度冲突，第三轮只说了「优化一下光影设计」。下图对比后两轮。两版共用完全相同的 73 个 Cube 和 UV，能直接观察木纹、叶尖与金属高光的变化。
+
+| 第二轮 · 结构调整 | 第三轮 · 像素光影 |
+|:---:|:---:|
+| ![古藤弩 V2](examples/elderbloom/previews/preview-II.png) | ![古藤弩 V3](examples/elderbloom/previews/preview-III.png) |
+
+[查看完整案例和第四轮变体](examples/elderbloom/README.md) · [下载 V3 工程](examples/elderbloom/models/Elderbloom-III.bbmodel) · [查看 256 × 256 贴图](examples/elderbloom/textures/elder-sun.png)
+
+## 快速开始
+
+**桌面插件** · Blockbench 5.1.0+。直接使用 HTTP 无需安装 Node.js。
+
+1. 下载上方 ZIP 并解压到固定目录。在插件管理器停用占用同一端口的旧版 MCP，选择 **从文件加载插件**，打开 `luzzi_blockbench_mcp.js`。保留文件名。
+2. 进入 **工具 → Luzzi MCP Server Status / Token** 查看地址和令牌。若服务未运行，选择 **Luzzi Start MCP Server**。连接期间保持 Blockbench 打开。
+3. 将令牌放入客户端进程的 `BBMCP_TOKEN` 环境变量。以 Codex 为例，在配置中添加下面的内容，然后刷新连接。其他客户端可参考 [HTTP 与 stdio 示例](release/INSTALL.md)。
+
+```toml
+[mcp_servers.blockbench]
+url = "http://127.0.0.1:39742/mcp"
+bearer_token_env_var = "BBMCP_TOKEN"
+```
+
+**首次验证** · 在 Blockbench 打开模型后，试着发送以下请求。
+
+> 用 Blockbench MCP 调用 health 和 list_projects，确认当前工程。检查纹素密度与共面冲突，截正面和斜视图，不修改模型。
+
+`health` 应返回 `server: luzzi-blockbench-mcp` 和 `tool_count: 35`。编辑时可附上 `project_id`，避免用户切换标签后写错工程。不要公开本机令牌。
+
+**stdio 与 npm** · 仅支持 stdio 的客户端可用 Node.js 18+ 运行 ZIP 中的 `gateway.mjs`。npm 包发布前可在源码根目录安装依赖并执行 `npm run build`，再运行 `node packages/plugin/bin/luzzi-blockbench-mcp.mjs --plugin-path` 查询本地插件路径。[npm 包说明](packages/plugin/README.md)包含发布后的全局安装方法。
 
 ## 工具范围
 
@@ -35,6 +67,8 @@
 - [旧工具迁移表](docs/migration.md) 说明 96 项旧接口的去向。历史代码和示例位于 [archive/v1](archive/v1/README.md)，不参与构建与发布。
 
 ## 开发
+
+[维护与发布清单](docs/publishing.md) · [编辑器验证记录](docs/validation.md) · [公开 Skill](skills/README.md) · [示例与复核脚本](examples/elderbloom/README.md)
 
 开发环境使用 Node.js 24 和 pnpm 10.14.0。仅运行 HTTP 插件无需单独安装 Node.js。
 

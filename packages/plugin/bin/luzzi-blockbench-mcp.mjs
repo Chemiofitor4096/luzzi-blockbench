@@ -27,13 +27,13 @@ const HELP = `luzzi-blockbench-mcp
 
 环境变量:
   BBMCP_URL        默认 http://127.0.0.1:39742/mcp
-  BBMCP_TOKEN      Blockbench ▸ Settings ▸ General ▸ MCP Access Token(必填)
+  BBMCP_TOKEN      Blockbench ▸ Tools ▸ Luzzi MCP Server Status / Token(必填)
   BBMCP_TIMEOUT_MS 单次请求超时,默认 180000
   BBMCP_QUIET=1    静默 stderr 日志
 
 接入步骤:
   1. 在 Blockbench 里加载插件(dist/luzzi_blockbench_mcp.js),允许 net 权限
-  2. 复制 Settings ▸ General ▸ MCP Access Token
+  2. 复制 Tools ▸ Luzzi MCP Server Status / Token
   3. HTTP 客户端填写 url 和 Authorization 头。stdio 客户端用本命令并设置 BBMCP_TOKEN
 `;
 

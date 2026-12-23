@@ -33,7 +33,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p build/tsconfig.json --noEmit",
     "test": "vitest run",
     "prepack": "npm run build",
-    "prepublishOnly": "npm run build && npm run typecheck"
+    "prepublishOnly": "cd ../.. && npm run verify"
   },
   "devDependencies": {
     "@bbmcp/shared": "*",
@@ -53,5 +53,14 @@
   },
   "contributors": [
     "AnNingUI (original Blockbench MCP Pro)"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chemiofitor4096/luzzi-blockbench.git",
+    "directory": "packages/plugin"
+  },
+  "homepage": "https://github.com/Chemiofitor4096/luzzi-blockbench#readme",
+  "bugs": {
+    "url": "https://github.com/Chemiofitor4096/luzzi-blockbench/issues"
+  }
 }

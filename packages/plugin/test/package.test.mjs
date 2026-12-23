@@ -32,7 +32,12 @@ test("package metadata is publishable under the new project name", () => {
   expect(pkg.files.includes("dist/luzzi_blockbench_mcp.js")).toBeTruthy();
   expect(pkg.files.includes("dist/gateway.mjs")).toBeTruthy();
   expect(pkg.dependencies, "everything is bundled — no runtime dependencies").toBe(undefined);
-  expect(pkg.scripts.prepublishOnly.includes("build")).toBe(true);
+  const root = JSON.parse(readFileSync(path.join(pkgRoot, "../../package.json"), "utf8"));
+  expect(root.private).toBe(true);
+  expect(pkg.repository.directory).toBe("packages/plugin");
+  expect(pkg.scripts.prepublishOnly).toBe("cd ../.. && npm run verify");
+  for (const task of ["build", "typecheck", "test:unit", "check:example"])
+    expect(root.scripts.verify).toContain("npm run " + task);
 });
 
 test("build outputs all three artifacts the package needs", () => {

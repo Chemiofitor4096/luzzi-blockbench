@@ -70,6 +70,18 @@ npm run test:editor
 
 非默认安装位置可设置 `BLOCKBENCH_ASAR` 和 `CHROME_PATH`。可设置 `LUZZI_TEST_MODEL` 为自有的、包含内嵌 PNG 的明文 .bbmodel 文件。若参考模型已知主密度，附上 `LUZZI_EXPECT_DENSITY` 会断言它的密度、零问题和零相位异常。默认用脚本自建的小型模型，测试不会访问桌面编辑器已打开的工程。
 
+### 古藤弩实测
+
+在上述隔离环境中加载[古藤弩 V3](../examples/elderbloom/models/Elderbloom-III.bbmodel)，可将真实位图采样与离线几何检查互相对照。在已设置 `BLOCKBENCH_WEB` 和 `NODE_PATH` 的 PowerShell 中运行以下命令。
+
+```powershell
+$env:LUZZI_TEST_MODEL = (Resolve-Path 'examples/elderbloom/models/Elderbloom-III.bbmodel').Path
+$env:LUZZI_EXPECT_DENSITY = '2'
+npm run test:editor
+```
+
+Blockbench 5.2.4 读取到 73 个 Cube、8 个组和 1 张 256 × 256 位图。438 个面中有 346 个图案面、92 个纯色面，主密度为 2。没有密度问题、非整数边界、共面告警或接缝相位异常。另有 2 条薄层和 158 条相交提示。视口、正交、纯色、无光照和线框截图均成功。此记录只覆盖编辑器。
+
 ### 对接当前桌面服务
 
 在开发环境构建后，通过本机环境变量 `BBMCP_TOKEN` 显式提供访问令牌，再执行 `npm run smoke:live`。非默认端口可设置 `BBMCP_URL`。它仅初始化、列工具、读服务状态和标签数量。脚本不会尝试发现令牌，也不会新建、编辑或切换工程。

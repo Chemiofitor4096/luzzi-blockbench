@@ -1,0 +1,6 @@
+interface:
+  display_name: "Minecraft 像素建模"
+  short_description: "用 Blockbench 制作和评审 MC 模型，检查混素、几何结构和材质高光"
+  default_prompt: "请用 $mc-pixel-modeling 分析当前 Blockbench 模型的像素尺度、构造技法与材质表现。"
+policy:
+  allow_implicit_invocation: true

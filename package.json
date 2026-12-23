@@ -13,12 +13,13 @@
     "typecheck": "cd packages/shared && npm run typecheck && cd ../plugin && npm run typecheck && cd ../../gateway && npm run typecheck",
     "test:unit": "cd packages/shared && npm test && cd ../plugin && npm test && cd ../../gateway && npm test",
     "test": "npm run build && npm run test:unit",
-    "verify": "npm run build && npm run typecheck && npm run test:unit && node scripts/tools-docs.mjs --check",
-    "pack:check": "cd packages/plugin && npm pack --dry-run",
+    "verify": "npm run build && npm run typecheck && npm run test:unit && node scripts/tools-docs.mjs --check && npm run check:example",
+    "pack:check": "npm run build && node scripts/check-package.mjs",
     "smoke:live": "node scripts/live-smoke.mjs",
     "release": "npm run verify && node scripts/release.mjs",
     "tools:docs": "npm run build && node scripts/tools-docs.mjs",
-    "test:editor": "npm run build && node scripts/editor-test.mjs"
+    "test:editor": "npm run build && node scripts/editor-test.mjs",
+    "check:example": "node scripts/check-elderbloom.mjs"
   },
   "engines": {
     "node": ">=18"

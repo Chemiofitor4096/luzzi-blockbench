@@ -3,3 +3,7 @@ release/* text eol=lf
 release/*.zip binary
 docs/tools.json text eol=lf
 docs/tools.md text eol=lf
+
+*.png binary
+*.bbmodel text eol=lf
+*.mjs text eol=lf

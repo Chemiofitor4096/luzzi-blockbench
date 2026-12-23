@@ -14,3 +14,9 @@ Blockbench 桌面插件，提供 35 个 MCP 工具。可读写工程和 Java 方
 HTTP 客户端只需要插件文件。源码仓库的 release 目录还包含同版本 ZIP 和 SHA256SUMS。解压 ZIP 后将插件放在固定位置，以便编辑器以后重新加载。
 
 默认监听 `http://127.0.0.1:39742/mcp`。在 Blockbench 的工具菜单中选择 **Luzzi MCP Server Status / Token** 查看状态。请将令牌仅保存到本机的 MCP 客户端配置中。
+
+## 第一次试用
+
+打开一个模型，让客户端先调用 `health` 和 `list_projects`，再用 `analyze_texel_density` 检查纹素密度，用 `capture_views` 返回正面和斜视图。这些操作不需要授权文件目录。
+
+可选的 [Minecraft 像素建模 Skill](https://github.com/Chemiofitor4096/luzzi-blockbench/tree/main/skills) 和[古藤弩案例](https://github.com/Chemiofitor4096/luzzi-blockbench/tree/main/examples/elderbloom) 单独存放在源码仓库中。
